@@ -1,0 +1,10 @@
+{
+  "name": "Gastos", "short_name": "Gastos", "id": "./", "start_url": "./", "scope": "./", "display": "standalone", "lang": "es", "dir": "ltr",
+  "description": "Tus gastos e inversiones, guardados solo en este móvil.", "background_color": "#f2f2f7", "theme_color": "#f2f2f7", "categories": ["finance"],
+  "icons": [
+    {"src": "iconos/192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "iconos/512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "iconos/lleno.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ],
+  "shortcuts": [{"name": "Apuntar gasto", "url": "./#apuntar"}]
+}
