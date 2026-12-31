@@ -1,6 +1,6 @@
 /* Gastos · pantalla y funcionamiento. Los cálculos están en logica.js (objeto L) y el guardado, en almacen.js. */
 {
-const VER = "261231-8e2759"; // lo pone hacer.sh
+const VER = "261231-f445aa"; // lo pone hacer.sh
 const $ = (id) => document.getElementById(id);
 const E = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const F0 = new Intl.NumberFormat("es-ES", {style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: "always"}), F2 = new Intl.NumberFormat("es-ES", {style: "currency", currency: "EUR", minimumFractionDigits: 2, useGrouping: "always"});
@@ -91,7 +91,7 @@ function pintar(remota) {
   const vacio = !todos.length && !demo;
   $("main").innerHTML = puertaPuesta && !demo ? puerta() : !listo && vacio ? `${tit("Gastos")}<p class="mut">Abriendo tus datos…</p>` : !demo && nuevo0() ? bienvenida() : vacio && ["resumen", "movimientos", "bizums", "historico", "fijos"].includes(S.v) ? inicio() : ({resumen, movimientos, bizums, historico, inversiones, fijos: vFijos, plan: vPlan, ajustes: vAjustes, mas: vMas}[S.v] || resumen)();
   if (S.v === "historico") $("main").querySelector(".una [aria-pressed=true]")?.scrollIntoView({block: "nearest", inline: "center"});
-  if (S.v === "historico" && !window.XLSX) setTimeout(() => window.XLSX || carga("xlsx.js").catch(() => {}), 400); // listo de antemano: el iPhone solo deja compartir justo después de tocar
+  if (S.v === "historico" && !window.Excel) setTimeout(() => trae().catch(() => {}), 400); // listo de antemano: el iPhone solo deja compartir justo después de tocar
   if (S.v === "resumen") dibuja(); if (S.v === "inversiones") dibujaInv(); if (foco) [...$("main").querySelectorAll(`[data-a="${foco[0]}"]`)].find((x) => (x.dataset.id || x.dataset.n || "") === foco[1])?.focus({preventScroll: true});
 }
 $("main").addEventListener("focusout", () => setTimeout(() => sucio && pintar(true), 50));
@@ -246,25 +246,29 @@ const vMas = () => { const n = bzPropuestas().grupos.reduce((a, g) => a + g.bs.l
 // ---------- histórico: el año (entró, gastado, ahorrado), el ahorro de cada mes y el desglose de lo gastado o lo invertido ----------
 function historico() {
   const as = [...new Set(V.map((m) => m.k.slice(0, 4)))].sort(); if (as.length && !as.includes(S.a)) S.a = as.at(-1);
-  const i = as.indexOf(S.a), h = L.historico(V, S.a, ""), kh = hoy().slice(0, 7), pm = PM(), ub = todos.reduce((a, m) => m.o === "b" && m.f > a ? m.f : a, "").slice(0, 7);
-  // Un mes está incompleto si es el actual, si aún no se ha subido su fichero o si solo tiene compras cobradas después
-  const falta = (k) => k >= kh ? "en curso" : k < pm || (ub && k > ub) ? "incompleto" : "";
+  const i = as.indexOf(S.a), h = L.historico(V, S.a, ""), kh = hoy().slice(0, 7), pm = PM();
   return `${tit("Histórico", `<div class="paso2"><button data-a="anio" data-n="-1" aria-label="Año anterior" ${i > 0 ? "" : "disabled"}>‹</button><span>${S.a}</span><button data-a="anio" data-n="1" aria-label="Año siguiente" ${i < as.length - 1 ? "" : "disabled"}>›</button></div>`)}
-  ${hAnio(h, pm, falta)}${hMeses(h, falta)}
+  ${hAnio(h)}${hMeses(h)}
   <div class="seg" role="group" aria-label="Desglose">${[["gas", "Gastado"], ["inv", "Invertido"]].map(([v, t]) => `<button data-a="hdes" data-id="${v}" aria-pressed="${S.d === v}">${t}</button>`).join("")}</div>
   ${S.d === "inv" ? hInvertido(h) : hGastado(kh, pm)}
-  <section class="sec">${cb("cobro", "verde", "Llévatelo a Excel", "")}<p>Resumen por meses, todos los movimientos, categorías e inversiones, cada cosa en su hoja.</p><div class="fila"><button class="b p" data-a="excel" data-id="${S.a}">Descargar ${S.a}</button>${as.length > 1 ? `<button class="b" data-a="excel" data-id="">Todos los años</button>` : ""}</div></section>`;
+  <section class="sec">${cb("cobro", "verde", "Llévatelo a Excel", "")}<p>El resumen, las categorías y las inversiones con sus gráficos, y todos los movimientos en una tabla.</p><div class="fila"><button class="b p" data-a="excel" data-id="${S.a}">Descargar ${S.a}</button>${as.length > 1 ? `<button class="b" data-a="excel" data-id="">Todos los años</button>` : ""}</div></section>`;
 }
-function hAnio(h, pm, falta) {
+// Un mes está incompleto si es el actual, si aún no se ha subido su fichero o si solo tiene compras cobradas después
+function falta(k) { const ub = todos.reduce((a, m) => m.o === "b" && m.f > a ? m.f : a, "").slice(0, 7); return k >= hoy().slice(0, 7) ? "en curso" : k < PM() || (ub && k > ub) ? "incompleto" : ""; }
+function avisoH(h) {
+  const pm = PM(), d0 = h.meses.find((m) => m.k >= pm)?.k, cuenta = h.meses.filter((m) => !falta(m.k)).length;
+  return [d0 && d0.slice(5) !== "01" ? `Hay datos desde ${mesL(d0)}.` : "", h.meses.some((m) => falta(m.k) && m.k >= pm) ? `${cuenta === 1 ? "Solo un mes está completo" : `${cuenta || "Ningún"} ${cuenta ? "meses están completos" : "mes está completo"}`}.` : ""].filter(Boolean).join(" ");
+}
+function hAnio(h) {
   const {ing, gas, inv: iv} = h, aho = L.r2(ing - gas), sin = L.r2(aho - iv), p = (n) => ing > 0 && aho >= 0 ? `${Math.round(n / ing * 100)}\u00a0%` : "", w = (n) => Math.max(0, Math.min(100, n / ing * 100));
   const f = (c, t, n, x, o) => `<div class="hr ${o || ""}"><span>${c ? `<i style="background:var(--${c})"></i>` : ""}${t}</span><span class="mut num">${p(n)}</span><b class="num ${x || ""}">${eu(n)}</b></div>`;
-  const d0 = h.meses.find((m) => m.k >= pm)?.k, cuenta = h.meses.filter((m) => !falta(m.k)).length, avi = [d0 && d0.slice(5) !== "01" ? `Hay datos desde ${mesL(d0)}.` : "", h.meses.some((m) => falta(m.k) && m.k >= pm) ? `${cuenta === 1 ? "Solo un mes está completo" : `${cuenta || "Ningún"} ${cuenta ? "meses están completos" : "mes está completo"}`}.` : ""].filter(Boolean).join(" ");
+  const avi = avisoH(h);
   return `<section class="sec">${cb("historico", "ac", ing > 0 ? "Ingresado" : "Gastado", S.a)}<p class="gm num">${eu(ing > 0 ? ing : gas)}</p>
   ${ing > 0 && aho >= 0 ? `<div class="hb" aria-hidden="true"><i style="width:${w(gas)}%;background:var(--rojo)"></i><i style="width:${Math.min(w(iv), 100 - w(gas))}%;background:var(--ac)"></i><i style="flex:1;background:var(--verde)"></i></div>` : ""}
   ${ing > 0 ? `<div>${f("rojo", "Gastado", gas)}${f("", "Ahorrado", aho, aho < 0 ? "mal" : "bien", "g")}${iv ? f("ac", iv < 0 ? "Recuperado de inversiones" : "Invertido", Math.abs(iv), "", "s") : ""}${aho >= 0 && iv > 0 && sin >= 0 ? f("verde", "Sin invertir", sin, "", "s") : ""}</div>` : `<p class="mut">Todavía no hay ingresos en ${S.a}.</p>`}
   ${ing > 0 && aho < 0 ? `<p>Gastaste <b>${eu(-aho)}</b> más de lo que entró.${iv > 0 ? ` Lo invertido salió de lo que ya tenías.` : ""}</p>` : ing > 0 && sin < 0 ? `<p>Has invertido <b>${eu(-sin)}</b> más de lo que ahorraste. Salió de lo que ya tenías.</p>` : ""}${avi ? `<p class="mut peq">${avi}</p>` : ""}</section>`;
 }
-function hMeses(h, falta) {
+function hMeses(h) {
   const mx = Math.max(1, ...h.meses.map((m) => Math.abs(m.aho)));
   return `<section class="sec"><div><h2>Mes a mes</h2><p class="mut peq">Lo que ahorraste. Toca un mes para verlo entero.</p></div><div>${h.meses.map((m) => { const x = falta(m.k); return `<button class="ha hm" data-a="irres" data-n="${m.k}" aria-label="${Mes(m.k)}: ${m.aho < 0 ? "faltaron" : "ahorraste"} ${ec(Math.abs(m.aho))}${x ? `, ${x}` : ""}"><span class="mut">${loc(m.k, {month: "short"}).replace(".", "").slice(0, 4)}</span><span class="tr"><i style="width:${Math.abs(m.aho) / mx * 100}%;background:var(--${m.aho < 0 ? "rojo" : "verde"});${x ? "opacity:.45" : ""}"></i></span><b class="num ${m.aho < 0 ? "mal" : ""}">${eu(m.aho)}</b><small class="mut num">${x ? `${x[0].toUpperCase() + x.slice(1)}: ` : ""}${m.ing ? `${x ? "e" : "E"}ntró ${eu(m.ing)}, g` : x ? "g" : "G"}astado ${eu(m.gas)}</small></button>`; }).join("")}</div></section>`;
 }
@@ -650,23 +654,12 @@ async function baja(nombre, texto, tipo) {
   if (navigator.maxTouchPoints > 0 && navigator.canShare?.({files: [f]})) try { await navigator.share({files: [f]}); return true; } catch (e) { if (e?.name === "AbortError") return false; }
   const a = document.createElement("a"), u = URL.createObjectURL(f); a.href = u; a.download = nombre; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); return true;
 }
-// Excel con fechas, euros y totales de verdad, para poder seguir calculando en él
-function libro(a) {
-  const X = window.XLSX, wb = X.utils.book_new(), EU = '#,##0.00\\ "€"';
-  for (const h of L.hojas(V, VT, inv, a, hoy(), nombreCat)) {
-    const ws = {}, nf = h.f.length, nc = h.f[0].length;
-    h.f.forEach((fila, i) => fila.forEach((x, j) => {
-      if (x === "" || x == null) return; const col = X.utils.encode_col(j); let c;
-      if (typeof x === "number") c = {t: "n", v: x}; else if (typeof x !== "object") c = {t: "s", v: String(x)}; else if (x.f) c = {t: "n", v: L.dn(x.f) + 25569, z: "dd/mm/yyyy"}; else if ("p" in x) c = {t: "n", v: x.p, z: '#,##0.00##\\ "€"'}; else if ("pc" in x) c = {t: "n", v: x.pc, z: "0.0%"}; else c = {t: "n", v: x.e, z: EU, ...(x.s && i > 1 ? {f: `SUM(${col}2:${col}${i})`} : {})};
-      ws[col + (i + 1)] = c;
-    }));
-    ws["!ref"] = `A1:${X.utils.encode_col(nc - 1)}${nf}`; ws["!cols"] = h.an.map((w) => ({wch: w})); if (h.filtro && nf > 1) ws["!autofilter"] = {ref: ws["!ref"]}; X.utils.book_append_sheet(wb, ws, h.n);
-  }
-  return X.write(wb, {bookType: "xlsx", type: "array", compression: true});
-}
+// Excel con gráficos y con fechas, euros y sumas de verdad, para poder seguir calculando en él. Las tablas salen de L.hojas y el archivo lo escribe excel.js
+const trae = () => Promise.all([window.XLSX || carga("xlsx.js"), window.Excel || carga("excel.js")]);
+function libro(a) { const h = a ? L.historico(V, a, "") : null; return window.Excel.hacer(L.hojas(V, VT, inv, a, hoy(), nombreCat, h && h.meses.length ? avisoH(h) : ""), a ? `Gastos ${a}` : "Gastos", window.XLSX.CFB); }
 async function excel(b) {
   if (demo) return toast("Sal primero de los datos inventados"); const a = b.dataset.id; let d;
-  try { if (!window.XLSX) await carga("xlsx.js"); d = libro(a); } catch { return toast("No he podido crear el Excel. Cierra la app y prueba otra vez"); }
+  try { if (!window.XLSX || !window.Excel) await trae(); d = libro(a); } catch { return toast("No he podido crear el Excel. Cierra la app y prueba otra vez"); }
   if (await baja(a ? `Gastos ${a}.xlsx` : "Gastos todos los años.xlsx", d, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) toast("Excel listo");
 }
 async function copia() { const h = hoy(), t = JSON.stringify({app: "gastos", v: 1, fecha: h, docs: docs()}); if (demo) return toast("Sal primero de los datos inventados"); if (await baja(`Gastos copia ${h}.json`, t, "application/json")) { marca("copia", h); marca("tocado", null); marca("copialuego", null); toast("Copia hecha"); pintar(); } }
