@@ -429,8 +429,8 @@
     const ms = [...new Set(v.map((m) => m.k))].filter((k) => k.startsWith(a)).sort().map((k) => resumen(v, k)), cats = {}, sit = new Map();
     for (const x of ms) for (const c in x.cat) cats[c] = r2((cats[c] || 0) + x.cat[c]);
     for (const m of v) if (m.k.startsWith(a) && esGasto(m) && !(m.imp > 0 && m.un) && m.cat !== "Efectivo sin detallar" && (!cat || m.cat === cat)) { const k = clave(m.com); if (!sit.has(k)) sit.set(k, {com: m.com, n: 0, tot: 0}); const e = sit.get(k); if (m.imp < 0) e.n++; e.tot = r2(e.tot - m.neto); }
-    const val = (x) => cat ? x.cat[cat] || 0 : x.gas;
-    return {meses: ms.map((x) => ({k: x.k, v: val(x), cat: x.cat, gas: x.gas, ing: x.ing, aho: x.aho})), tot: r2(ms.reduce((t, x) => t + val(x), 0)), ing: r2(ms.reduce((t, x) => t + x.ing, 0)), gas: r2(ms.reduce((t, x) => t + x.gas, 0)), cats: Object.entries(cats).filter(([, x]) => Math.abs(x) >= 0.5).sort((x, y) => y[1] - x[1]), sitios: [...sit.values()].filter((e) => e.tot > 0).sort((x, y) => y.tot - x.tot)};
+    const val = (x) => cat ? x.cat[cat] || 0 : x.gas, inv = (k) => r2(-v.filter((m) => m.k === k && m.cat === "Inversión" && !m.org).reduce((t, m) => t + m.imp, 0));
+    return {meses: ms.map((x) => ({k: x.k, v: val(x), cat: x.cat, gas: x.gas, ing: x.ing, aho: x.aho, inv: inv(x.k)})), inv: r2(ms.reduce((t, x) => t + inv(x.k), 0)), tot: r2(ms.reduce((t, x) => t + val(x), 0)), ing: r2(ms.reduce((t, x) => t + x.ing, 0)), gas: r2(ms.reduce((t, x) => t + x.gas, 0)), cats: Object.entries(cats).filter(([, x]) => Math.abs(x) >= 0.5).sort((x, y) => y[1] - x[1]), sitios: [...sit.values()].filter((e) => e.tot > 0).sort((x, y) => y.tot - x.tot)};
   }
 
   // ---------- inversiones ----------
@@ -474,6 +474,14 @@
     const valor = r2(l.reduce((a, x) => a + x.valor, 0) + saldos.reduce((a, x) => a + x.valor, 0)), gana = r2(l.reduce((a, x) => a + x.gana, 0)), puesto = r2(valor - gana);
     return {l: l.sort((a, b) => b.valor - a.valor), saldos, sueltas, valor, gana, puesto, pct: puesto > 0 ? gana / puesto * 100 : null, hay: l.length > 0 || saldos.length > 0};
   }
+  // En qué se ha metido dinero durante un año. Lo vendido resta, y comprar con saldo de una plataforma pasa dinero de su saldo al producto. La suma es lo que ha salido del banco
+  function invertido(ps, v, a, hoy) {
+    ps = ps || {}; const s = {}, mas = (id, x) => { s[id] = r2((s[id] || 0) + x); }, vivo = (id) => ps[id] && !ps[id].del;
+    for (const m of v) if (m.cat === "Inversión" && m.fc.startsWith(a) && m.org !== "previa") { const id = destino(m), ok = id && (id.startsWith("s-") || vivo(id)); if (!ok && m.org) continue; mas(ok ? id : "", -m.imp); if (m.org === "plat") mas(ps[id] && ps[id].donde ? idSaldo(ps[id].donde) : "s-", m.imp); }
+    const fin = a + "-12-31", t = fin < hoy ? fin : hoy, c = cartera(ps, v, t), c0 = cartera(ps, v, `${+a - 1}-12-31`), nombres = [...PLATS.map((x) => x[0]), ...Object.values(ps).map((p) => p && p.donde).filter(Boolean)];
+    const l = Object.entries(s).filter(([, x]) => Math.abs(x) > 0.004).map(([id, x]) => ({id, imp: x, nom: vivo(id) ? ps[id].nom : id ? `Saldo en ${nombres.find((n) => idSaldo(n) === id) || "la plataforma"}` : "Sin asignar", prod: vivo(id) ? 1 : 0})).sort((x, y) => y.imp - x.imp);
+    return {l, tot: r2(l.reduce((q, x) => q + x.imp, 0)), c, t, ganaAnio: r2(c.gana - c0.gana)};
+  }
   function serieCartera(ps, v, hoy, desde) {
     const fs = new Set([hoy]); for (const p of Object.values(ps || {})) if (p && !p.del) { if (p.base) fs.add(p.basef); for (const c of ["val", "pre"]) for (const f in p[c] || {}) if (p[c][f] != null) fs.add(f); }
     for (const m of v) if (m.cat === "Inversión") fs.add(m.fc);
@@ -493,5 +501,5 @@
     for (const [k, m] of v) { if (!k || (reglas && reglas[k]) || /(^| )(transferencia|transf|traspaso|cajero|reintegro)( |$)/.test(clave(m.c))) continue; const c = clasificar({c: m.c, imp: m.imp}, null); if (c.duda || c.cat !== m.cat || c.com !== m.com) o[k] = {cat: m.cat, com: m.com}; }
     return o;
   }
-  return {CLAVES, esIng, esCatGasto, catDe, ordenCats, reparto, interpreta, leerCaixa, puntuales, primerMes, alias, isin, codigo, r8, PLATS, plataforma, idSaldo, destino, GASTO, COBRO, NEUTRO, CATS, clave, claveCom, r2, dn, nd, masDias, masMeses, mesMas, diasMes, fecha, numero, huella, esN43, leerN43, filasCSV, leerFilas, comercio, porRegla, clasificar, esBizum, esCompra, ponFechaCompra, preparar, casar, vista, resumen, fijos, proximos, calderilla, candidatos, propuesta, plan, acumulado, proponer, historico, producto, cartera, serieCartera, reglasDe, sinCategoria, esGasto, esNeutro};
+  return {CLAVES, esIng, esCatGasto, catDe, ordenCats, reparto, interpreta, leerCaixa, puntuales, primerMes, alias, isin, codigo, r8, PLATS, plataforma, idSaldo, destino, GASTO, COBRO, NEUTRO, CATS, clave, claveCom, r2, dn, nd, masDias, masMeses, mesMas, diasMes, fecha, numero, huella, esN43, leerN43, filasCSV, leerFilas, comercio, porRegla, clasificar, esBizum, esCompra, ponFechaCompra, preparar, casar, vista, resumen, fijos, proximos, calderilla, candidatos, propuesta, plan, acumulado, proponer, historico, producto, cartera, serieCartera, invertido, reglasDe, sinCategoria, esGasto, esNeutro};
 });
