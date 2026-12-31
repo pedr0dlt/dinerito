@@ -1,6 +1,6 @@
 /* Gastos · pantalla y funcionamiento. Los cálculos están en logica.js (objeto L) y el guardado, en almacen.js. */
 {
-const VER = "261231-bb1f3f"; // lo pone hacer.sh
+const VER = "261231-8e2759"; // lo pone hacer.sh
 const $ = (id) => document.getElementById(id);
 const E = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const F0 = new Intl.NumberFormat("es-ES", {style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: "always"}), F2 = new Intl.NumberFormat("es-ES", {style: "currency", currency: "EUR", minimumFractionDigits: 2, useGrouping: "always"});
@@ -91,6 +91,7 @@ function pintar(remota) {
   const vacio = !todos.length && !demo;
   $("main").innerHTML = puertaPuesta && !demo ? puerta() : !listo && vacio ? `${tit("Gastos")}<p class="mut">Abriendo tus datos…</p>` : !demo && nuevo0() ? bienvenida() : vacio && ["resumen", "movimientos", "bizums", "historico", "fijos"].includes(S.v) ? inicio() : ({resumen, movimientos, bizums, historico, inversiones, fijos: vFijos, plan: vPlan, ajustes: vAjustes, mas: vMas}[S.v] || resumen)();
   if (S.v === "historico") $("main").querySelector(".una [aria-pressed=true]")?.scrollIntoView({block: "nearest", inline: "center"});
+  if (S.v === "historico" && !window.XLSX) setTimeout(() => window.XLSX || carga("xlsx.js").catch(() => {}), 400); // listo de antemano: el iPhone solo deja compartir justo después de tocar
   if (S.v === "resumen") dibuja(); if (S.v === "inversiones") dibujaInv(); if (foco) [...$("main").querySelectorAll(`[data-a="${foco[0]}"]`)].find((x) => (x.dataset.id || x.dataset.n || "") === foco[1])?.focus({preventScroll: true});
 }
 $("main").addEventListener("focusout", () => setTimeout(() => sucio && pintar(true), 50));
@@ -251,7 +252,8 @@ function historico() {
   return `${tit("Histórico", `<div class="paso2"><button data-a="anio" data-n="-1" aria-label="Año anterior" ${i > 0 ? "" : "disabled"}>‹</button><span>${S.a}</span><button data-a="anio" data-n="1" aria-label="Año siguiente" ${i < as.length - 1 ? "" : "disabled"}>›</button></div>`)}
   ${hAnio(h, pm, falta)}${hMeses(h, falta)}
   <div class="seg" role="group" aria-label="Desglose">${[["gas", "Gastado"], ["inv", "Invertido"]].map(([v, t]) => `<button data-a="hdes" data-id="${v}" aria-pressed="${S.d === v}">${t}</button>`).join("")}</div>
-  ${S.d === "inv" ? hInvertido(h) : hGastado(kh, pm)}`;
+  ${S.d === "inv" ? hInvertido(h) : hGastado(kh, pm)}
+  <section class="sec">${cb("cobro", "verde", "Llévatelo a Excel", "")}<p>Resumen por meses, todos los movimientos, categorías e inversiones, cada cosa en su hoja.</p><div class="fila"><button class="b p" data-a="excel" data-id="${S.a}">Descargar ${S.a}</button>${as.length > 1 ? `<button class="b" data-a="excel" data-id="">Todos los años</button>` : ""}</div></section>`;
 }
 function hAnio(h, pm, falta) {
   const {ing, gas, inv: iv} = h, aho = L.r2(ing - gas), sin = L.r2(aho - iv), p = (n) => ing > 0 && aho >= 0 ? `${Math.round(n / ing * 100)}\u00a0%` : "", w = (n) => Math.max(0, Math.min(100, n / ing * 100));
@@ -648,6 +650,25 @@ async function baja(nombre, texto, tipo) {
   if (navigator.maxTouchPoints > 0 && navigator.canShare?.({files: [f]})) try { await navigator.share({files: [f]}); return true; } catch (e) { if (e?.name === "AbortError") return false; }
   const a = document.createElement("a"), u = URL.createObjectURL(f); a.href = u; a.download = nombre; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); return true;
 }
+// Excel con fechas, euros y totales de verdad, para poder seguir calculando en él
+function libro(a) {
+  const X = window.XLSX, wb = X.utils.book_new(), EU = '#,##0.00\\ "€"';
+  for (const h of L.hojas(V, VT, inv, a, hoy(), nombreCat)) {
+    const ws = {}, nf = h.f.length, nc = h.f[0].length;
+    h.f.forEach((fila, i) => fila.forEach((x, j) => {
+      if (x === "" || x == null) return; const col = X.utils.encode_col(j); let c;
+      if (typeof x === "number") c = {t: "n", v: x}; else if (typeof x !== "object") c = {t: "s", v: String(x)}; else if (x.f) c = {t: "n", v: L.dn(x.f) + 25569, z: "dd/mm/yyyy"}; else if ("p" in x) c = {t: "n", v: x.p, z: '#,##0.00##\\ "€"'}; else if ("pc" in x) c = {t: "n", v: x.pc, z: "0.0%"}; else c = {t: "n", v: x.e, z: EU, ...(x.s && i > 1 ? {f: `SUM(${col}2:${col}${i})`} : {})};
+      ws[col + (i + 1)] = c;
+    }));
+    ws["!ref"] = `A1:${X.utils.encode_col(nc - 1)}${nf}`; ws["!cols"] = h.an.map((w) => ({wch: w})); if (h.filtro && nf > 1) ws["!autofilter"] = {ref: ws["!ref"]}; X.utils.book_append_sheet(wb, ws, h.n);
+  }
+  return X.write(wb, {bookType: "xlsx", type: "array", compression: true});
+}
+async function excel(b) {
+  if (demo) return toast("Sal primero de los datos inventados"); const a = b.dataset.id; let d;
+  try { if (!window.XLSX) await carga("xlsx.js"); d = libro(a); } catch { return toast("No he podido crear el Excel. Cierra la app y prueba otra vez"); }
+  if (await baja(a ? `Gastos ${a}.xlsx` : "Gastos todos los años.xlsx", d, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) toast("Excel listo");
+}
 async function copia() { const h = hoy(), t = JSON.stringify({app: "gastos", v: 1, fecha: h, docs: docs()}); if (demo) return toast("Sal primero de los datos inventados"); if (await baja(`Gastos copia ${h}.json`, t, "application/json")) { marca("copia", h); marca("tocado", null); marca("copialuego", null); toast("Copia hecha"); pintar(); } }
 function csv() { const q = (s) => `"${String(s ?? "").replace(/"/g, '""').replace(/^[=+@-]/, "'$&")}"`, n = (x) => String(x).replace(".", ","); return "\ufeff" + ["Fecha de compra;Fecha de cargo;Dónde;Categoría;Importe;Coste real;Nota;Concepto del banco", ...V.map((m) => [m.fc, m.f || "", q(m.com), q(nombreCat(m.cat)), n(m.imp), n(m.neto), q(m.nota), q(m.c)].join(";"))].join("\r\n"); }
 $("copia").onchange = async (e) => {
@@ -694,7 +715,7 @@ const HAZ = {
   desapunte: (b) => { const m = porId.get(b.dataset.id); cierra(); guarda([parche(m.ap, {abs: null}), parche(m.id, {ap: null, fc: m.f, com: L.comercio(m.c), per: null, nota: null})], "Separados: ahora son dos gastos"); },
   rec: (b) => guarda([{d: "ajustes", p: {rec: {[b.dataset.id]: (aj.rec || {})[b.dataset.id] ? null : 1}}}]), ordenar, orpon: (b) => orPon(b.dataset.id), orsalta: () => { OR.i++; pintaOrden(); }, oratras: () => { OR.i--; pintaOrden(); }, copialuego: () => { marca("copialuego", L.masDias(hoy(), 2)); pintar(); }, aqui: () => { marca("aqui", 1); puertaPuesta = false; pintar(); },
   proponer: () => { const ks = mesesPrev(); guarda([{d: "ajustes", p: {pres: L.proponer(V, ks)}}], "Presupuestos rellenados"); },
-  copia, csv: () => baja(`Gastos ${hoy()}.csv`, csv(), "text/csv"), restaurar: () => $("copia").click(), borrar: borra,
+  excel, copia, csv: () => baja(`Gastos ${hoy()}.csv`, csv(), "text/csv"), restaurar: () => $("copia").click(), borrar: borra,
   demo: () => { demo = inventa(); S.k = hoy().slice(0, 7); calcula(); location.hash = "resumen"; S.v = "resumen"; pintar(); scrollTo(0, 0); }, salirdemo: () => { demo = null; calcula(); pintar(); },
   instalar: async () => { const a = avisoInst; avisoInst = null; await a?.prompt(); pintar(); }, actualiza: () => { quiereSW = true; $("nueva").hidden = true; espSW?.postMessage("ya"); }
 };

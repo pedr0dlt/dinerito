@@ -489,6 +489,21 @@
     if (l.length > 150) { const n = l.length / 150; l = l.filter((_, i) => Math.floor(i / n) !== Math.floor((i - 1) / n) || i === l.length - 1); }
     return l.map((f) => { const c = cartera(ps, v, f); return {f, valor: c.valor, puesto: c.puesto}; });
   }
+  // Hojas del Excel que se descarga. a = año ("" = todos). Cada celda es un texto, un número, {f: fecha}, {e: euros}, {p: precio}, {pc: porcentaje} o {e, s: 1} si es la suma de su columna
+  function hojas(v, vt, ps, a, hoy, nom) {
+    ps = ps || {}; const h = historico(v, a, ""), e = (x) => ({e: r2(x)}), suma = (x) => ({e: r2(x), s: 1}), tot = (g) => h.meses.reduce((t, m) => t + g(m), 0), M = [["ing", (m) => m.ing], ["gas", (m) => m.gas], ["aho", (m) => m.ing - m.gas], ["inv", (m) => m.inv], ["sin", (m) => m.ing - m.gas - m.inv]];
+    const en = v.filter((m) => m.k.startsWith(a)).sort((x, y) => x.fc.localeCompare(y.fc) || x.id.localeCompare(y.id)), tipo = (m) => m.cat === "Inversión" ? "Inversión" : esNeutro(m) ? "Traspaso" : esGasto(m) ? "Gasto" : "Ingreso", por = new Map(v.map((m) => [m.id, m]));
+    const o = [
+      {n: "Resumen", an: [12, 13, 13, 13, 13, 13], f: [["Mes", "Ingresado", "Gastado", "Ahorrado", "Invertido", "Sin invertir"], ...h.meses.map((m) => [m.k, ...M.map(([, g]) => e(g(m)))]), ["Total", ...M.map(([, g]) => suma(tot(g)))]]},
+      {n: "Movimientos", filtro: 1, an: [13, 13, 11, 30, 22, 12, 12, 11, 10, 30, 28, 60], f: [["Fecha de compra", "Fecha de cargo", "Tipo", "Dónde", "Categoría", "Importe", "Coste real", "Pago", "Puntual", "Unido a", "Nota", "Concepto del banco"], ...en.map((m) => [{f: m.fc}, m.f ? {f: m.f} : "", tipo(m), m.com || nom(m.cat), nom(m.cat), e(m.imp), e(m.neto), m.pago || (m.bz ? "bizum" : m.o === "b" ? "banco" : ""), m.pt ? "sí" : "", (m.uns || []).map((i) => por.get(i)).filter(Boolean).map((g) => `${g.com} (${g.fc})`).join(", "), m.nota || "", m.c || ""])]},
+      {n: "Categorías", an: [24, ...h.meses.map(() => 12), 13], f: [["Categoría", ...h.meses.map((m) => m.k), "Total"], ...h.cats.map(([c, t]) => [nom(c), ...h.meses.map((m) => e(m.cat[c] || 0)), e(t)]), ["Total", ...h.meses.map((m) => suma(h.cats.reduce((t, [c]) => t + (m.cat[c] || 0), 0))), suma(h.cats.reduce((t, [, x]) => t + x, 0))]]}
+    ];
+    const ops = vt.filter((m) => m.cat === "Inversión" && m.fc.startsWith(a)).sort((x, y) => x.fc.localeCompare(y.fc) || x.id.localeCompare(y.id)), pr = (m) => { const id = destino(m); return ps[id] && !ps[id].del ? ps[id] : null; };
+    if (ops.length) o.push({n: "Inversiones", an: [13, 28, 18, 18, 10, 14, 13, 11, 13, 26], f: [["Fecha", "Producto", "Código", "Plataforma", "Operación", "Unidades", "Precio", "Comisión", "Total", "De dónde sale"], ...ops.map((m) => { const p = pr(m), id = destino(m) || "", u = m.uds ? puOp(m) : null; return [{f: m.fc}, p ? p.nom : id.startsWith("s-") ? "Saldo en la plataforma" : m.com || "Sin asignar", p && p.tick || "", p && p.donde || plataforma(m.com) || "", m.imp > 0 ? "Venta" : m.uds ? "Compra" : "Aportación", m.uds || "", u ? {p: u} : "", m.cms ? e(m.cms) : "", e(-m.imp), m.org === "plat" ? "Saldo de la plataforma" : m.org === "previa" ? "Ya la tenía" : "Cuenta del banco"]; })]});
+    const fin = a ? a + "-12-31" : hoy, t = fin < hoy ? fin : hoy, c = cartera(ps, vt, t), l = c.l.filter((p) => p.valor > 0.004 || p.real);
+    if (l.length || c.saldos.length) o.push({n: "Cartera", an: [28, 18, 18, 14, 13, 13, 13, 13, 13, 10], f: [[`A ${t}`, "Tipo", "Plataforma", "Unidades", "Precio medio", "Precio", "Has puesto", "Valor", "Ganancia", "%"], ...l.map((p) => [p.nom, p.tipo || "", p.donde || "", p.uds || "", p.medio ? {p: p.medio} : "", p.precio ? {p: p.precio} : "", e(p.coste), e(p.valor), e(p.gana), p.pct == null ? "" : {pc: p.pct / 100}]), ...c.saldos.map((x) => [x.nom, "Saldo sin invertir", x.nom, "", "", "", e(x.valor), e(x.valor), e(0), ""]), ["Total", "", "", "", "", "", suma(l.reduce((q, p) => q + p.coste, 0) + c.saldos.reduce((q, x) => q + x.valor, 0)), suma(c.valor), suma(l.reduce((q, p) => q + p.gana, 0)), ""]]});
+    return o;
+  }
   // Comercios que ninguna regla reconoce, para preguntar una vez qué son. Nunca Bizums ni transferencias
   function sinCategoria(movs) {
     const s = new Map();
@@ -501,5 +516,5 @@
     for (const [k, m] of v) { if (!k || (reglas && reglas[k]) || /(^| )(transferencia|transf|traspaso|cajero|reintegro)( |$)/.test(clave(m.c))) continue; const c = clasificar({c: m.c, imp: m.imp}, null); if (c.duda || c.cat !== m.cat || c.com !== m.com) o[k] = {cat: m.cat, com: m.com}; }
     return o;
   }
-  return {CLAVES, esIng, esCatGasto, catDe, ordenCats, reparto, interpreta, leerCaixa, puntuales, primerMes, alias, isin, codigo, r8, PLATS, plataforma, idSaldo, destino, GASTO, COBRO, NEUTRO, CATS, clave, claveCom, r2, dn, nd, masDias, masMeses, mesMas, diasMes, fecha, numero, huella, esN43, leerN43, filasCSV, leerFilas, comercio, porRegla, clasificar, esBizum, esCompra, ponFechaCompra, preparar, casar, vista, resumen, fijos, proximos, calderilla, candidatos, propuesta, plan, acumulado, proponer, historico, producto, cartera, serieCartera, invertido, reglasDe, sinCategoria, esGasto, esNeutro};
+  return {CLAVES, esIng, esCatGasto, catDe, ordenCats, reparto, interpreta, leerCaixa, puntuales, primerMes, alias, isin, codigo, r8, PLATS, plataforma, idSaldo, destino, GASTO, COBRO, NEUTRO, CATS, clave, claveCom, r2, dn, nd, masDias, masMeses, mesMas, diasMes, fecha, numero, huella, esN43, leerN43, filasCSV, leerFilas, comercio, porRegla, clasificar, esBizum, esCompra, ponFechaCompra, preparar, casar, vista, resumen, fijos, proximos, calderilla, candidatos, propuesta, plan, acumulado, proponer, historico, producto, cartera, serieCartera, hojas, invertido, reglasDe, sinCategoria, esGasto, esNeutro};
 });
