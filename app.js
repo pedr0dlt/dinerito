@@ -1,6 +1,6 @@
 /* Gastos · pantalla y funcionamiento. Los cálculos están en logica.js (objeto L) y el guardado, en almacen.js. */
 {
-const VER = "270101-dinerico7"; // lo pone hacer.sh
+const VER = "270101-dinerico8"; // lo pone hacer.sh
 const $ = (id) => document.getElementById(id);
 const E = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const F0 = new Intl.NumberFormat("es-ES", {style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: "always"}), F2 = new Intl.NumberFormat("es-ES", {style: "currency", currency: "EUR", minimumFractionDigits: 2, useGrouping: "always"});
@@ -636,6 +636,11 @@ $("mas").addEventListener("toggle", (e) => { if (e.newState === "closed") docume
 // ---------- subir ficheros ----------
 let imp = null;
 const carga = (src) => new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("No he podido abrir el lector de Excel. Cierra la app y ábrela otra vez.")); document.head.appendChild(s); });
+// Algunas apps guardan mal el tamaño de la hoja y se perderían filas o columnas: se calcula con las celdas que hay de verdad
+function ajustaHoja(h) {
+  const U = window.XLSX.utils; if (!h) return {}; let r = 0, c = 0, n = 0; for (const k in h) if (k[0] !== "!") { const x = U.decode_cell(k); n++; if (x.r > r) r = x.r; if (x.c > c) c = x.c; }
+  if (n) h["!ref"] = U.encode_range({s: {r: 0, c: 0}, e: {r, c}}); return h;
+}
 async function lee(file) {
   const buf = await file.arrayBuffer(), u8 = new Uint8Array(buf), ini = String.fromCharCode(...u8.slice(0, 8));
   if (ini.startsWith("%PDF")) throw new Error("Es un PDF. Descarga los movimientos en Excel.");
@@ -643,13 +648,13 @@ async function lee(file) {
   if (excel) {
     if (!window.XLSX) await carga("xlsx.js");
     const wb = window.XLSX.read(u8, {type: "array"}); // sin cellDates: las fechas llegan como número y no dependen de la zona horaria
-    const hj = wb.SheetNames.map((n) => ({n, filas: window.XLSX.utils.sheet_to_json(wb.Sheets[n], {header: 1, raw: true, defval: ""})})), h = L.leerHist(hj); if (h) return [{...h, tipo: "Histórico de tu otra app"}];
+    const hj = wb.SheetNames.map((n) => ({n, filas: window.XLSX.utils.sheet_to_json(ajustaHoja(wb.Sheets[n]), {header: 1, raw: true, defval: ""})})), h = L.leerHist(hj); if (h?.fallo) throw new Error(h.fallo); if (h) return [{...h, tipo: "Histórico de tu otra app"}];
     for (const {filas} of hj) { const r = L.leerFilas(filas); if (r) return [{...r, tipo: r.tp ? "Tarjeta prepago" : "Excel"}]; }
-    throw new Error("No encuentro las columnas de fecha, concepto e importe. Quizá sea de un banco que la app aún no conoce.");
+    throw new Error(`No encuentro las columnas de fecha, concepto e importe. Esto es lo que veo. ${L.titulos(hj)}`);
   }
   let t; try { t = new TextDecoder("utf-8", {fatal: true}).decode(u8); } catch { t = new TextDecoder("windows-1252").decode(u8); }
   if (L.esN43(t)) { const c = L.leerN43(t); if (c.some((x) => x.movs.length)) return c.map((x) => ({...x, tipo: "Cuaderno 43"})); throw new Error("El fichero está bien, pero no tiene movimientos."); }
-  const fc = L.filasCSV(t), h = L.leerHist([{n: file.name, filas: fc}]); if (h) return [{...h, tipo: "Histórico de tu otra app"}];
+  const fc = L.filasCSV(t), h = L.leerHist([{n: file.name, filas: fc}]); if (h?.fallo) throw new Error(h.fallo); if (h) return [{...h, tipo: "Histórico de tu otra app"}];
   const r = L.leerFilas(fc); if (r) return [{...r, tipo: r.tp ? "Tarjeta prepago" : "CSV"}];
   throw new Error("No reconozco el formato. Vale el Cuaderno 43, el Excel o un CSV.");
 }

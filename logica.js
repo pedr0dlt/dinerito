@@ -129,20 +129,38 @@
     return movs.length ? {bbva: 1, tp: 1, movs, malas, cuadra: null, fin: null, hasta: "", suma: null} : null;
   }
   // Histórico de la app anterior («Gestor de gastos»). Puede traer gastos e ingresos en hojas distintas y siempre en positivo: el signo sale del nombre de la hoja, del propio importe o, si no hay forma de saberlo (sg: 0), de la categoría
+  const MESES = ["ene|jan", "feb", "mar", "abr|apr", "may", "jun", "jul", "ago|aug", "sep|set", "oct", "nov", "dic|dec"].map((m) => new RegExp(`^(${m})`));
+  // Además de lo que entiende fecha(): números guardados como texto y meses con letra («31 dic 2026», «Dec 31, 2026»)
+  function fechaLibre(v) {
+    if (v instanceof Date) return isNaN(v) ? null : `${v.getFullYear()}-${p2(v.getMonth() + 1)}-${p2(v.getDate())}`;
+    const s = String(v ?? "").trim(), x = fecha(v) || (/^\d{5}([.,]\d+)?$/.test(s) ? fecha(+s.replace(",", ".")) : null); if (x) return x;
+    if (/^\d{10}$|^\d{13}$/.test(s)) return nd(Math.floor(+s / (s.length === 10 ? 86400 : 864e5)));
+    const w = clave(s).split(" "), mes = MESES.findIndex((re) => w.some((z) => re.test(z))), y = w.find((z) => /^\d{4}$/.test(z)), d = w.find((z) => /^\d{1,2}$/.test(z)); return mes >= 0 && y && d && valida(+y, mes + 1, +d) ? `${y}-${p2(mes + 1)}-${p2(+d)}` : null;
+  }
+  const colsHist = (fila) => {
+    const h = Array.from(fila, clave), b = (...rs) => { for (const r of rs) { const j = h.findIndex((x) => r.test(x)); if (j >= 0) return j; } return -1; };
+    const c = {f: b(/^(fecha|date)/), cat: b(/^(categoria|category)/), cta: b(/^(cuenta|account)/), pre: b(/^(cantidad|importe|monto|suma|amount).*(predeterminad|default|principal)/), cu: b(/^(cantidad|importe|monto|suma|amount).*(cuenta|account)/), imp: b(/^(cantidad|importe|monto|suma|amount)$/), dp: b(/^(divisa|moneda).*(predeterminad|default|principal)/, /^default currency/, /^(divisa|moneda|currency)$/), dc: b(/^(divisa|moneda|currency).*(cuenta|account)/), com: b(/^(comentario|comment|nota|descripcion)/), eti: b(/^(etiqueta|tag)/)};
+    return c.f >= 0 && c.cat >= 0 && (c.pre >= 0 || c.cu >= 0 || c.imp >= 0) ? c : null;
+  };
+  // Cómo es un dato sin enseñarlo: las letras pasan a «a» y las cifras a «9»
+  const forma = (v) => v == null || v === "" ? "vacío" : typeof v === "number" ? "un número" : String(v).slice(0, 30).replace(/\d/g, "9").replace(/\p{L}/gu, "a");
   function leerHist(hojas) {
-    const hist = [], otras = []; let malas = 0;
+    const hist = [], otras = []; let malas = 0, mf = null, mi = null;
     for (const {n, filas} of hojas) {
-      const i = filas.slice(0, 40).findIndex((f) => { const h = f.map(clave); return h.includes("categoria") && h.includes("cuenta") && h.includes("cantidad en la divisa predeterminada") && h.some((x) => x.startsWith("fecha")); }); if (i < 0) { if (filas.length > 1) otras.push(n); continue; }
-      const h = filas[i].map(clave), k = (x) => h.indexOf(x), iF = h.findIndex((x) => x.startsWith("fecha")), t = (r, x) => k(x) < 0 ? "" : String(r[k(x)] ?? "").replace(/\s+/g, " ").trim(), eur = (x) => !x || /^(eur|€|euros?)$/i.test(x), l = [];
+      let c = null; const i = filas.slice(0, 200).findIndex((f) => (c = colsHist(f))); if (i < 0) { if (filas.length > 1) otras.push(n); continue; }
+      const t = (r, j) => j < 0 ? "" : String(r[j] ?? "").replace(/\s+/g, " ").trim(), eur = (x) => !x || /eur|€/i.test(x), l = [];
       for (const r of filas.slice(i + 1)) {
-        if (!r.some((x) => String(x ?? "").trim())) continue; const f = fecha(r[iF]), v = eur(t(r, "divisa predeterminada")) ? r[k("cantidad en la divisa predeterminada")] : eur(t(r, "divisa de la cuenta")) ? r[k("cantidad en la divisa de la cuenta")] : NaN, imp = numero(v);
-        if (!f || !isFinite(imp)) { malas++; continue; } if (imp) l.push({f, hora: String(r[iF]), cat: t(r, "categoria"), cta: t(r, "cuenta"), imp: r2(imp), nota: [t(r, "comentario"), t(r, "etiquetas")].filter(Boolean).join(" · ").slice(0, 120)});
+        if (!Array.from(r).some((x) => String(x ?? "").trim())) continue; const f = fechaLibre(r[c.f]), v = c.pre >= 0 && eur(t(r, c.dp)) ? r[c.pre] : c.cu >= 0 && eur(t(r, c.dc)) ? r[c.cu] : c.imp >= 0 ? r[c.imp] : NaN, imp = numero(v);
+        if (!f || !isFinite(imp)) { malas++; if (!f) mf ??= forma(r[c.f]); else mi ??= v !== v ? `divisa ${t(r, c.dp) || t(r, c.dc)}` : forma(v); continue; } if (imp) l.push({f, hora: String(r[c.f]), cat: t(r, c.cat), cta: t(r, c.cta), imp: r2(imp), nota: [t(r, c.com), t(r, c.eti)].filter(Boolean).join(" · ").slice(0, 120)});
       }
       const neg = l.filter((x) => x.imp < 0).length, s = /gasto|expense/.test(clave(n)) ? -1 : /ingreso|income/.test(clave(n)) ? 1 : 0;
       for (const x of l) { if (s < 0 && neg <= l.length / 2) x.imp = -x.imp; x.sg = s || (neg ? Math.sign(x.imp) : 0); hist.push(x); }
     }
+    if (!hist.length && malas) return {fallo: `Reconozco las columnas, pero no entiendo ${mf ? `las fechas. Tienen esta forma: ${mf}` : `los importes. Tienen esta forma: ${mi}`}`};
     return hist.length ? {hist, malas, otras, movs: [], cuadra: null, fin: null} : null;
   }
+  // Para el mensaje de error: qué títulos tiene cada hoja, sin los textos que lleven cifras
+  const titulos = (hojas) => hojas.slice(0, 5).map(({n, filas}, j) => { const f = filas.slice(0, 200).map((r) => Array.from(r, (x) => typeof x === "string" && x.trim() && !/\d/.test(x) ? x.trim().slice(0, 50) : "").filter(Boolean)).sort((a, b) => b.length - a.length)[0] || []; return `Hoja ${j + 1} (${filas.length} ${filas.length === 1 ? "fila" : "filas"}): ${f.slice(0, 14).join(" | ") || "sin títulos"}`; }).join(". ");
   const HCAT = [["Comida a domicilio", "domicilio|delivery"], ["Restaurantes", "restaurantes?|restauracion|cafes?|cafeterias?|bar|bares|cenas?|copas|comer fuera"], ["Supermercado", "supermercados?|comestibles|alimentacion|alimentos|comida|despensa"], ["Transporte", "transportes?|coche|gasolina|combustible|taxi|autobus|metro|parking|moto|vehiculos?"], ["Luz, agua e internet", "luz|agua|internet|facturas?|telefono|movil|suministros"], ["Casa", "casa|hogar|alquiler|hipoteca|vivienda"], ["Suscripciones", "suscripcion(es)?"], ["Salud y deporte", "salud|deportes?|gimnasio|gym|farmacia|medico|belleza|peluqueria"], ["Ocio y viajes", "ocio|viajes?|entretenimiento|vacaciones|fiestas?|salidas"], ["Seguros", "seguros?"], ["Estudios", "estudios|educacion|formacion|libros?"], ["Banco e impuestos", "banco|impuestos?|comision(es)?"], ["Compras", "compras?|ropa|regalos?|tecnologia|electronica"], ["Inversión", "inversion(es)?|ahorros?"]].map(([c, r]) => [c, new RegExp(`(^| )(${r})( |$)`)]);
   function catHist(nom, sg) {
     const k = clave(nom), nomi = /(^| )(nominas?|salarios?|sueldos?)( |$)/.test(k); if (sg > 0 || (!sg && (nomi || /(^| )(ingresos?|intereses|paga|dividendos)( |$)/.test(k)))) return nomi ? "Nómina" : /bizum/.test(k) ? "Cobros por Bizum" : "Otros ingresos";
@@ -660,5 +678,5 @@
     for (const [k, m] of v) { if (!k || (reglas && reglas[k]) || /(^| )(transferencia|transf|traspaso|cajero|reintegro)( |$)/.test(clave(m.c))) continue; const c = clasificar({c: m.c, imp: m.imp}, null); if (c.duda || c.cat !== m.cat || c.com !== m.com) o[k] = {cat: m.cat, com: m.com}; }
     return o;
   }
-  return {leerHist, catHist, deHist, reglasHist, cuentaDe, traspasos, saldoCuenta, CLAVES, esIng, esCatGasto, catDe, ordenCats, reparto, interpreta, leerBBVA, puntuales, primerMes, alias, isin, codigo, r8, PLATS, plataforma, idSaldo, destino, GASTO, COBRO, NEUTRO, CATS, clave, claveCom, r2, dn, nd, masDias, masMeses, mesMas, diasMes, fecha, numero, huella, esN43, leerN43, filasCSV, leerFilas, comercio, porRegla, clasificar, esBizum, esCompra, ponFechaCompra, preparar, casar, vista, resumen, fijos, proximos, calderilla, candidatos, propuesta, plan, acumulado, proponer, historico, producto, cartera, serieCartera, hojas, invertido, reglasDe, sinCategoria, esGasto, esNeutro};
+  return {titulos, leerHist, catHist, deHist, reglasHist, cuentaDe, traspasos, saldoCuenta, CLAVES, esIng, esCatGasto, catDe, ordenCats, reparto, interpreta, leerBBVA, puntuales, primerMes, alias, isin, codigo, r8, PLATS, plataforma, idSaldo, destino, GASTO, COBRO, NEUTRO, CATS, clave, claveCom, r2, dn, nd, masDias, masMeses, mesMas, diasMes, fecha, numero, huella, esN43, leerN43, filasCSV, leerFilas, comercio, porRegla, clasificar, esBizum, esCompra, ponFechaCompra, preparar, casar, vista, resumen, fijos, proximos, calderilla, candidatos, propuesta, plan, acumulado, proponer, historico, producto, cartera, serieCartera, hojas, invertido, reglasDe, sinCategoria, esGasto, esNeutro};
 });
