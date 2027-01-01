@@ -1,6 +1,6 @@
 /* Gastos · pantalla y funcionamiento. Los cálculos están en logica.js (objeto L) y el guardado, en almacen.js. */
 {
-const VER = "261231-f445aa"; // lo pone hacer.sh
+const VER = "261231-dinerico4"; // lo pone hacer.sh
 const $ = (id) => document.getElementById(id);
 const E = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const F0 = new Intl.NumberFormat("es-ES", {style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: "always"}), F2 = new Intl.NumberFormat("es-ES", {style: "currency", currency: "EUR", minimumFractionDigits: 2, useGrouping: "always"});
@@ -55,10 +55,10 @@ function pintaEstado() {
 }
 
 // ---------- estado de la pantalla ----------
-const S = {v: "resumen", k: hoy().slice(0, 7), a: hoy().slice(0, 4), hc: "", q: "", cat: "", tipo: "todos", n: 80, r: "todo", tc: false, d: "gas"};
+const S = {v: "resumen", k: hoy().slice(0, 7), a: hoy().slice(0, 4), hc: "", q: "", cat: "", cu: "", tipo: "todos", n: 80, r: "todo", tc: false, d: "gas"};
 const ini = () => demo ? "0000-00" : aj.desde || hoy().slice(0, 7); // primer mes que cuenta para el plan; lo anterior es historial
-const SEC = [["resumen", "Resumen"], ["movimientos", "Gastos"], ["inversiones", "Inversiones"], ["historico", "Histórico"], ["bizums", "Bizums"], ["fijos", "Fijos y recortes"], ["plan", "Plan del mes"], ["ajustes", "Ajustes"]];
-const ICO = {resumen: "M4 5h7v8H4zM13 5h7v5h-7zM4 16h7v3H4zM13 13h7v6h-7z", movimientos: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01", inversiones: "M3 17l6-6 4 4 8-9M15 6h6v6", mas: "M12 3a9 9 0 100 18 9 9 0 000-18zM8 12h.01M12 12h.01M16 12h.01", historico: "M4 20V10M10 20V4M16 20v-7M21 20H3", bizums: "M7 7h12l-3-3M17 17H5l3 3", fijos: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4", plan: "M12 3a9 9 0 109 9h-9zM16 3.9A9 9 0 0120.1 8H16z", ajustes: "M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5", gasto: "M6 8h12l1 12H5zM9 8V6a3 3 0 016 0v2", cobro: "M12 4v12M7 11l5 5 5-5M5 20h14", orden: "M4 7h16M7 12h10M10 17h4", cartera: "M4 7h14a2 2 0 012 2v9a2 2 0 01-2 2H4zM4 7V5h12v2M16 13.5h.01", mas2: "M12 5v14M5 12h14", lupa: "M11 5a6 6 0 100 12 6 6 0 000-12zM20 20l-4.5-4.5", subir: "M12 16V4M7 9l5-5 5 5M4 20h16"};
+const SEC = [["resumen", "Resumen"], ["movimientos", "Gastos"], ["inversiones", "Inversiones"], ["cuentas", "Cuentas"], ["historico", "Histórico"], ["bizums", "Bizums"], ["fijos", "Fijos y recortes"], ["plan", "Plan del mes"], ["ajustes", "Ajustes"]];
+const ICO = {cuentas: "M3 10l9-6 9 6zM6 10v7M10 10v7M14 10v7M18 10v7M3 20h18", resumen: "M4 5h7v8H4zM13 5h7v5h-7zM4 16h7v3H4zM13 13h7v6h-7z", movimientos: "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01", inversiones: "M3 17l6-6 4 4 8-9M15 6h6v6", mas: "M12 3a9 9 0 100 18 9 9 0 000-18zM8 12h.01M12 12h.01M16 12h.01", historico: "M4 20V10M10 20V4M16 20v-7M21 20H3", bizums: "M7 7h12l-3-3M17 17H5l3 3", fijos: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4", plan: "M12 3a9 9 0 109 9h-9zM16 3.9A9 9 0 0120.1 8H16z", ajustes: "M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5", gasto: "M6 8h12l1 12H5zM9 8V6a3 3 0 016 0v2", cobro: "M12 4v12M7 11l5 5 5-5M5 20h14", orden: "M4 7h16M7 12h10M10 17h4", cartera: "M4 7h14a2 2 0 012 2v9a2 2 0 01-2 2H4zM4 7V5h12v2M16 13.5h.01", mas2: "M12 5v14M5 12h14", lupa: "M11 5a6 6 0 100 12 6 6 0 000-12zM20 20l-4.5-4.5", subir: "M12 16V4M7 9l5-5 5 5M4 20h16"};
 const ic = (n) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICO[n]}"/></svg>`;
 const bzLibres = () => V.filter((m) => m.cat === "Cobros por Bizum" && !m.un && !m.ok).sort((a, b) => b.fc.localeCompare(a.fc));
 let BZ = null; function bzPropuestas() { if (BZ) return BZ; const x = L.reparto(V), g = (i) => porId.get(i); return BZ = {grupos: x.grupos.map(({ms, bs}) => ({ms: ms.map(g), m: g(ms[0]), bs: bs.map(g)})).sort((a, b) => b.m.fc.localeCompare(a.m.fc)), solos: x.solos.map(g).sort((a, b) => b.fc.localeCompare(a.fc))}; }
@@ -89,7 +89,7 @@ function pintar(remota) {
   sucio = false; const foco = a?.dataset?.a && $("main").contains(a) ? [a.dataset.a, a.dataset.id || a.dataset.n || ""] : null;
   $("cinta").hidden = !demo; nav(); pintaEstado();
   const vacio = !todos.length && !demo;
-  $("main").innerHTML = puertaPuesta && !demo ? puerta() : !listo && vacio ? `${tit("Gastos")}<p class="mut">Abriendo tus datos…</p>` : !demo && nuevo0() ? bienvenida() : vacio && ["resumen", "movimientos", "bizums", "historico", "fijos"].includes(S.v) ? inicio() : ({resumen, movimientos, bizums, historico, inversiones, fijos: vFijos, plan: vPlan, ajustes: vAjustes, mas: vMas}[S.v] || resumen)();
+  $("main").innerHTML = puertaPuesta && !demo ? puerta() : !listo && vacio ? `${tit("Dinerico")}<p class="mut">Abriendo tus datos…</p>` : !demo && nuevo0() ? bienvenida() : vacio && ["resumen", "movimientos", "bizums", "historico", "fijos"].includes(S.v) ? inicio() : ({resumen, movimientos, bizums, historico, inversiones, cuentas: vCuentas, fijos: vFijos, plan: vPlan, ajustes: vAjustes, mas: vMas}[S.v] || resumen)();
   if (S.v === "historico") $("main").querySelector(".una [aria-pressed=true]")?.scrollIntoView({block: "nearest", inline: "center"});
   if (S.v === "historico" && !window.Excel) setTimeout(() => trae().catch(() => {}), 400); // listo de antemano: el iPhone solo deja compartir justo después de tocar
   if (S.v === "resumen") dibuja(); if (S.v === "inversiones") dibujaInv(); if (foco) [...$("main").querySelectorAll(`[data-a="${foco[0]}"]`)].find((x) => (x.dataset.id || x.dataset.n || "") === foco[1])?.focus({preventScroll: true});
@@ -103,8 +103,8 @@ let puertaPuesta = !instalada() && !(marca("aqui") && !IOS), avisoInst = null;
 const nuevo0 = () => !todos.length && !aj.desde && !Object.keys(inv).length;
 const COMP = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true" style="vertical-align:-4px"><path d="M12 15V3M8 6.5L12 3l4 3.5M7 10H5v11h14V10h-2"/></svg>`;
 function puerta() {
-  const pa = IOS ? [`Toca <b>Compartir</b> ${COMP}. Si no lo ves, está dentro del botón <b>···</b>.`, "Elige <b>Añadir a pantalla de inicio</b>. Quizá tengas que bajar o tocar «Ver más».", "Si aparece <b>Abrir como app web</b>, déjalo activado y toca <b>Añadir</b>.", "Cierra esto y abre <b>Gastos</b> desde la pantalla de inicio."] : ANDROID ? ["Abre el menú <b>⋮</b> del navegador.", "Elige <b>Instalar aplicación</b> o <b>Añadir a pantalla de inicio</b>.", "Abre <b>Gastos</b> desde la pantalla de inicio."] : ["Abre esta misma dirección en el <b>móvil</b>.", "Sigue los pasos que verás allí para añadirla a la pantalla de inicio."];
-  return `<div class="ini"><img src="iconos/192.png" width="84" height="84" alt="" style="border-radius:20px"><h1>Instala Gastos en tu móvil</h1><p class="mut">No hay que registrarse. Tus datos se quedan en este móvil y funciona sin conexión.</p>
+  const pa = IOS ? [`Toca <b>Compartir</b> ${COMP}. Si no lo ves, está dentro del botón <b>···</b>.`, "Elige <b>Añadir a pantalla de inicio</b>. Quizá tengas que bajar o tocar «Ver más».", "Si aparece <b>Abrir como app web</b>, déjalo activado y toca <b>Añadir</b>.", "Cierra esto y abre <b>Dinerico</b> desde la pantalla de inicio."] : ANDROID ? ["Abre el menú <b>⋮</b> del navegador.", "Elige <b>Instalar aplicación</b> o <b>Añadir a pantalla de inicio</b>.", "Abre <b>Dinerico</b> desde la pantalla de inicio."] : ["Abre esta misma dirección en el <b>móvil</b>.", "Sigue los pasos que verás allí para añadirla a la pantalla de inicio."];
+  return `<div class="ini"><img src="iconos/192.png" width="84" height="84" alt="" style="border-radius:20px"><h1>Instala Dinerico en tu móvil</h1><p class="mut">No hay que registrarse. Tus datos se quedan en este móvil y funciona sin conexión.</p>
   <section class="sec" style="grid-template-columns:minmax(0,1fr)"><ol class="pasos">${pa.map((x) => `<li><span>${x}</span></li>`).join("")}</ol>${avisoInst ? `<button class="b p" data-a="instalar">Instalar</button>` : ""}</section>
   <button class="b t" data-a="demo">Ver antes la app con datos inventados</button>${IOS ? "" : `<button class="b t" data-a="aqui">Usarla en este navegador</button>`}</div>`;
 }
@@ -114,7 +114,7 @@ function bienvenida() {
   <div class="gru">${fr("Nómina al mes", `<input id="bi-n" inputmode="decimal" placeholder="Neta, opcional">`)}${fr("Quiero ahorrar", `<input id="bi-m" inputmode="decimal" placeholder="Al mes, opcional">`)}${fr("Contar desde", `<select id="bi-d">${[1, 0, -1, -2, -3].map((n) => L.mesMas(k, n)).map((x, i) => `<option value="${x}" ${i === 1 - pre ? "selected" : ""}>${Mes(x)}</option>`).join("")}</select>`)}</div>
   <p class="mut peq" style="padding:0 6px">Lo anterior a ese mes sirve de historial: detecta tus pagos fijos y tu gasto normal.</p>
   <button class="b p">Empezar</button>
-  <section class="sec" style="grid-template-columns:minmax(0,1fr)"><h2>¿Ya usabas Gastos?</h2><p class="mut">Trae tu copia de seguridad y sigues donde estabas.</p><button type="button" class="b" data-a="restaurar">Traer una copia</button></section>
+  <section class="sec" style="grid-template-columns:minmax(0,1fr)"><h2>¿Ya usabas la app?</h2><p class="mut">Trae tu copia de seguridad y sigues donde estabas.</p><button type="button" class="b" data-a="restaurar">Traer una copia</button></section>
   <button type="button" class="b t" data-a="demo">Ver la app con datos inventados</button></form>`;
 }
 $("main").addEventListener("submit", (e) => {
@@ -126,7 +126,7 @@ $("main").addEventListener("submit", (e) => {
 function inicio() {
   const p = (i, c, t, d, b) => `<section class="sec"><span class="ic" style="--t:var(--${c})">${ic(i)}</span><div><h2>${t}</h2><p class="mut">${d}</p></div>${b}</section>`;
   return `<div class="ini"><h1>Tus gastos, bien contados</h1>
-  ${p("subir", "boton", "Sube los últimos meses del banco", "Descarga el Excel de tu banco y elígelo aquí. Con dos o tres meses detecta tus pagos fijos y te propone presupuestos.", '<button class="b p" data-a="subir">Subir fichero</button>')}
+  ${p("subir", "boton", "Sube los últimos meses del banco", "Descarga en Excel los movimientos de tu cuenta de BBVA y elígelo aquí, o compártelo con Dinerico. Con dos o tres meses detecta tus pagos fijos y te propone presupuestos.", '<button class="b p" data-a="subir">Subir fichero</button>')}
   ${p("gasto", "rojob", "Apunta cada gasto al pagar", "Cuando subas el fichero, se une con el cargo y no se cuenta dos veces.", '<button class="b" data-a="nuevo">Apuntar gasto</button>')}
   ${p("plan", "verdeb", "Reparte tu mes", "Pon un límite a lo que quieras vigilar.", '<a class="b" href="#plan">Hacer el plan</a>')}</div>`;
 }
@@ -178,21 +178,21 @@ let anchoG = 0; const roG = new ResizeObserver(() => { const w = $("main").clien
 
 function fila(m) {
   const info = [nombreCat(m.cat)]; if (m.unidos?.length) info.push(`pagaste ${ec(-m.imp)}, ${m.unidos.length} ${m.unidos.length === 1 ? "Bizum" : "Bizums"}`); if (m.un) info.push(`unido a ${porId.get(m.un)?.com || "un gasto"}`);
-  if (m.pago === "efectivo") info.push("efectivo"); if (m.est) info.push("fecha estimada"); if (m.pt) info.push("puntual"); if (m.nota) info.push(m.nota);
+  if (m.pago === "efectivo") info.push("efectivo"); if (m.est) info.push("fecha estimada"); if (m.pt) info.push("puntual"); if (S.v === "movimientos" && m.pago !== "efectivo" && !m.org && cuentas().length > 1) info.push(nomCu(L.cuentaDe(m))); if (m.nota) info.push(m.nota);
   const pend = sinConf(m) ? ' <span class="eti">sin cargo del banco</span>' : "", v = m.imp < 0 ? m.neto : m.un ? m.neto : m.imp;
   return `<button class="li" data-a="editar" data-id="${m.id}"><span><b>${E(m.com || nombreCat(m.cat))}</b>${pend}<small>${E(info.join(" · "))}</small></span><span class="num ${v > 0 ? "bien" : ""}">${v > 0 ? "+" : ""}${ec(v)}</span></button>`;
 }
 // Un apunte con tarjeta que el banco ya debería haber cobrado según el último fichero
-let ultB = ""; const sinConf = (m) => m.o === "m" && !m.org && m.pago !== "efectivo" && ultB && L.dn(ultB) - L.dn(m.fc) > 7;
+let ultB = {}; const sinConf = (m) => { const u = ultB[L.cuentaDe(m)]; return m.o === "m" && !m.org && m.pago !== "efectivo" && u && L.dn(u) - L.dn(m.fc) > 7; };
 function lista() {
-  ultB = todos.reduce((a, m) => m.o === "b" && m.f > a ? m.f : a, "");
-  const q = L.clave(S.q), ms = V.filter((m) => (q || m.k === S.k) && (!S.cat || m.cat === S.cat) && (S.tipo === "todos" || (S.tipo === "gastos" ? m.imp < 0 : S.tipo === "cobros" ? m.imp > 0 : sinConf(m))) && (!q || L.clave(`${m.com} ${m.c || ""} ${nombreCat(m.cat)} ${m.nota || ""} ${Math.abs(m.imp)}`).includes(q)));
+  ultB = {}; for (const m of todos) if (m.o === "b" && m.f > (ultB[L.cuentaDe(m)] || "")) ultB[L.cuentaDe(m)] = m.f;
+  const q = L.clave(S.q), ms = V.filter((m) => (q || m.k === S.k) && (!S.cat || m.cat === S.cat) && (!S.cu || (L.cuentaDe(m) === S.cu && m.pago !== "efectivo")) && (S.tipo === "todos" || (S.tipo === "gastos" ? m.imp < 0 : S.tipo === "cobros" ? m.imp > 0 : sinConf(m))) && (!q || L.clave(`${m.com} ${m.c || ""} ${nombreCat(m.cat)} ${m.nota || ""} ${Math.abs(m.imp)}`).includes(q)));
   let d = "", o = ""; for (const m of ms.slice(0, S.n)) { if (m.fc !== d) { if (d) o += "</div></div>"; d = m.fc; const s = ms.filter((x) => x.fc === d && L.esGasto(x)).reduce((a, x) => a - x.neto, 0); o += `<div class="dia"><span>${diaL(d)}${q ? " de " + d.slice(0, 4) : ""}</span><span class="num">${s ? ec(s) : ""}</span></div><div class="sec"><div class="lis">`; } o += fila(m); } if (d) o += "</div></div>";
   return (ms.length ? o : `<p class="mut" style="padding:24px 0;text-align:center">${q ? "Nada coincide con esa búsqueda." : "No hay movimientos aquí."}</p>`) + (ms.length > S.n ? `<button class="b an" style="margin-top:12px" data-a="mas80">Ver más (${ms.length - S.n})</button>` : "");
 }
 function movimientos() {
   const h = lista(), n = V.filter(sinConf).length;
-  return `${tit("Gastos", pasoMes())}<div class="busca">${ic("lupa")}<input type="search" id="q" placeholder="Buscar en todos los meses" value="${E(S.q)}" aria-label="Buscar"></div><div class="seg">${[["todos", "Todos"], ["gastos", "Gastos"], ["cobros", "Cobros"], ...(n ? [["conf", `Sin cargo (${n})`]] : [])].map(([v, t]) => `<button data-a="tipo" data-id="${v}" aria-pressed="${S.tipo === v}">${t}</button>`).join("")}</div>${S.cat ? `<div class="chips"><button data-a="vercat" data-id="" aria-pressed="true">${E(nombreCat(S.cat))} ✕</button></div>` : ""}<div id="lista">${h}</div>`;
+  return `${tit("Gastos", pasoMes())}<div class="busca">${ic("lupa")}<input type="search" id="q" placeholder="Buscar en todos los meses" value="${E(S.q)}" aria-label="Buscar"></div><div class="seg">${[["todos", "Todos"], ["gastos", "Gastos"], ["cobros", "Cobros"], ...(n ? [["conf", `Sin cargo (${n})`]] : [])].map(([v, t]) => `<button data-a="tipo" data-id="${v}" aria-pressed="${S.tipo === v}">${t}</button>`).join("")}</div>${S.cat ? `<div class="chips"><button data-a="vercat" data-id="" aria-pressed="true">${E(nombreCat(S.cat))} ✕</button></div>` : ""}${S.cu ? `<div class="chips"><button data-a="vercuenta" data-id="" aria-pressed="true">${E(nomCu(S.cu))} ✕</button></div>` : ""}<div id="lista">${h}</div>`;
 }
 
 function bizums() {
@@ -229,19 +229,47 @@ function vPlan() {
   <section class="sec"><div class="entre" style="flex-wrap:wrap;align-items:center"><h2>Presupuesto por categoría</h2>${Object.keys(pr).length ? `<button class="b" data-a="proponer">Rellenar con lo normal</button>` : ""}</div><p class="mut peq">Vacío es sin límite. Lo normal sale de ${ks.length ? ks.map(mesL).join(", ") : "tu historial, cuando lo subas"}.</p><div>${[...catsDe("g"), "Efectivo sin detallar"].map((c, i) => `<label class="pre"><span data-lp="${E(c)}">${E(nombreCat(c))}${pr[c] ? `<br><span class="mut peq num">lo normal ${eu(pr[c])}</span>` : ""}</span><input id="pr-${i}" data-c="pres" data-id="${E(c)}" inputmode="decimal" value="${pres[c] ? String(pres[c]).replace(".", ",") : ""}" placeholder="–" aria-label="Presupuesto de ${E(nombreCat(c))}"></label>`).join("")}</div><p class="entre"><b>Total</b><b class="num">${eu(tot)}</b></p></section>`;
 }
 let armado = 0;
+// ---------- cuentas: la principal no lleva marca en sus movimientos; las demás, su id en «cu» ----------
+const PR = "principal";
+const cuentas = () => { const c = aj.cuentas || {}; return [[PR, {nom: "BBVA", ...(c[PR] || {}), saldo: c[PR]?.saldo || aj.saldo || null}], ...Object.entries(c).filter(([i, x]) => i !== PR && x && x.nom && !x.del)]; };
+const nomCu = (id) => cuentas().find(([i]) => i === id)?.[1].nom || "Otra cuenta", buenaCu = (id) => cuentas().some(([i]) => i === id) ? id : PR;
+const saldoCu = ([id, c]) => L.saldoCuenta(V, id, c.saldo, hoy()), cuP = (id, p) => ({d: "ajustes", p: {cuentas: {[id]: p}}});
+const nCu = (id) => V.filter((m) => L.cuentaDe(m) === id && m.pago !== "efectivo").length;
+function vCuentas() {
+  const l = cuentas(), s = l.map(saldoCu), con = s.filter((x) => x != null), t = L.r2(con.reduce((a, x) => a + x, 0));
+  return `${tit("Cuentas", '<button class="b" data-a="cuenta" data-id="">Añadir</button>')}<section class="sec">${con.length ? `<p class="mut">${con.length < l.length ? `Total de ${con.length} de tus ${l.length} cuentas` : l.length > 1 ? "Total de tus cuentas" : "Saldo"}</p><p class="gm num ${t < 0 ? "mal" : ""}">${ec(t)}</p>` : `<p class="mut">Toca una cuenta para poner su saldo, o sube un fichero que lo traiga.</p>`}</section>
+  <section class="sec" style="padding-block:4px"><div class="lis">${l.map(([id, c], i) => { const n = nCu(id); return `<button class="li" data-a="cuenta" data-id="${E(id)}"><span><b>${E(c.nom)}</b><small>${n} ${n === 1 ? "movimiento" : "movimientos"}${c.saldo?.f ? ` · saldo conocido el ${dia(c.saldo.f)}` : ""}</small></span><span class="num ch ${s[i] < 0 ? "mal" : ""}">${s[i] == null ? "Sin saldo" : ec(s[i])}</span></button>`; }).join("")}</div></section>
+  <p class="mut peq nota" style="margin-top:0">Al último saldo conocido se le suma lo que se ha movido después. Si subes los ficheros de varias cuentas, los traspasos entre ellas no cuentan como gasto ni como ingreso.</p><button class="b" data-a="subir">Subir fichero</button>`;
+}
+function hojaCuenta(id) {
+  const x = cuentas().find(([i]) => i === id), c = x?.[1], s = x ? saldoCu(x) : null, n = x ? nCu(id) : 0; form = null;
+  abre(`<form id="fcu" data-id="${E(id)}" autocomplete="off" novalidate>${cabD(x ? "Cuenta" : "Cuenta nueva", "Guardar")}<div class="cu"><div class="gru">${fr("Nombre", `<input id="cu-n" maxlength="40" value="${E(c?.nom || "")}" placeholder="Ahorro, conjunta…">`)}${fr("Saldo de hoy", `<input id="cu-s" value="${s == null ? "" : cm(s, 2)}" placeholder="Opcional">`)}</div>
+  ${n ? `<button type="button" class="b" data-a="vercuenta" data-id="${E(id)}">Ver sus movimientos</button>` : ""}
+  ${x && id !== PR ? `${n ? `<div class="gru">${fr("Al quitarla, pasar sus movimientos a", `<select id="cu-a">${cuentas().filter(([i]) => i !== id).map(([i, y]) => `<option value="${E(i)}">${E(y.nom)}</option>`).join("")}</select>`)}</div>` : ""}<button type="button" class="b r" data-a="quitacuenta" data-id="${E(id)}">Quitar cuenta</button>` : ""}</div></form>`);
+}
+function guardaCuenta(f) {
+  const id = f.dataset.id || "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), nom = $("cu-n").value.trim(), t = $("cu-s").value.trim(), n = t ? L.numero(t) : null, x = cuentas().find(([i]) => i === id);
+  if (!nom) return invalida($("cu-n"), "Ponle un nombre"); if (cuentas().some(([i, c]) => i !== id && L.clave(c.nom) === L.clave(nom))) return invalida($("cu-n"), "Ya tienes una cuenta con ese nombre");
+  if (t && !isFinite(n)) return invalida($("cu-s"), "Escribe solo la cantidad, por ejemplo 1250,40");
+  const p = {nom}; if (n != null && (!x || saldoCu(x) == null || Math.abs(saldoCu(x) - n) > 0.004)) p.saldo = {f: hoy(), imp: L.r2(n)}; cierra(); guarda([cuP(id, p)], "Cuenta guardada");
+}
+function quitaCuenta(id) {
+  const a = $("cu-a")?.value || PR, ps = todos.filter((m) => L.cuentaDe(m) === id).map((m) => parche(m.id, {cu: a === PR ? null : a})), nom = nomCu(id);
+  cierra(); guarda([...ps, cuP(id, {del: 1})], `Quitada: ${nom}`);
+}
 function aspecto() { const t = "tema" in aj ? aj.tema || "" : marca("tema") || ""; window.ponModo?.(t); if (!demo) marca("tema", t); }
 function vAjustes() {
   const b = todos.filter((m) => m.o === "b"), u = b.reduce((a, m) => m.f > a ? m.f : a, ""), nr = Object.values(aj.reglas || {}).filter(Boolean).length;
   return `${tit("Ajustes")}<p class="mut peq" id="estado2"></p>
   <section class="sec"><h2>Aspecto</h2><div class="seg">${[["", "Automático"], ["claro", "Claro"], ["oscuro", "Oscuro"]].map(([v, t]) => `<button data-a="tema" data-id="${v}" aria-pressed="${(aj.tema || "") === v}">${t}</button>`).join("")}</div><p class="mut peq">Automático sigue el modo del móvil.</p></section>
   <section class="sec"><h2>Categorías</h2><p>Cámbiales el nombre, ordénalas, elimina las que no uses o crea otras. También se abre al mantener pulsada una categoría.</p><button class="b" data-a="cats">Editar categorías</button></section>
-  <section class="sec"><h2>Fichero del banco</h2><p>${u ? `Tienes ${b.length} movimientos del banco, el último del ${loc(u, {day: "numeric", month: "long", year: "numeric"})}.${aj.saldo?.imp != null ? ` Saldo entonces: ${ec(aj.saldo.imp)}.` : ""}` : "Todavía no has subido ninguno."} Lee Cuaderno 43, Excel y CSV. Los PDF, no.</p><button class="b" data-a="subir">Subir fichero</button><label class="pre" style="border-top:1px solid var(--line);padding-top:12px"><span>Días que tarda la tarjeta en cobrarse<br><span class="mut peq">Solo si no apuntaste la compra y el fichero no trae su fecha</span></span><select id="aj-ret" data-c="retraso">${[0, 1, 2, 3, 4, 5].map((n) => `<option ${n === (aj.retraso ?? 2) ? "selected" : ""}>${n}</option>`).join("")}</select></label></section>
+  <section class="sec"><h2>Fichero del banco</h2><p>${u ? `Tienes ${b.length} movimientos del banco, el último del ${loc(u, {day: "numeric", month: "long", year: "numeric"})}. Los saldos están en <a href="#cuentas" style="color:var(--ac)">Cuentas</a>.` : "Todavía no has subido ninguno."} Lee el Excel de BBVA, Cuaderno 43 y CSV. Los PDF, no.${ANDROID ? " También puedes compartir el Excel con Dinerico desde otra app." : ""}</p><button class="b" data-a="subir">Subir fichero</button><label class="pre" style="border-top:1px solid var(--line);padding-top:12px"><span>Días que tarda la tarjeta en cobrarse<br><span class="mut peq">Solo si no apuntaste la compra y el fichero no trae su fecha</span></span><select id="aj-ret" data-c="retraso">${[0, 1, 2, 3, 4, 5].map((n) => `<option ${n === (aj.retraso ?? 0) ? "selected" : ""}>${n}</option>`).join("")}</select></label></section>
   <section class="sec"><h2>Precios de tus inversiones</h2><p>Con una clave gratuita de <a href="https://twelvedata.com/register" target="_blank" rel="noopener noreferrer" style="color:var(--ac)">Twelve Data</a> se actualizan solos al abrir la app: acciones y ETF de Estados Unidos, y cripto. Las bolsas europeas y los fondos se ponen a mano.</p><label class="campo"><span class="mut peq" style="font-weight:400">Tu clave</span><input id="aj-td" data-c="td" value="${E(marca("td") || "")}" placeholder="Pégala aquí" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"></label><p class="mut peq" id="td-e">${marca("td") ? E(tPrecios()) : "Se queda en este móvil y no va en las copias."}</p></section>
-  <section class="sec"><h2>Copia de seguridad</h2><p>${tCopia()}. Tienes ${todos.length} movimientos y ${nr} comercios aprendidos.</p><div class="fila"><button class="b p" data-a="copia">Guardar copia</button><button class="b" data-a="restaurar">Traer una copia</button><button class="b" data-a="csv">Exportar a CSV</button></div><p class="mut peq">${IOS ? "Elige «Guardar en Archivos» y una carpeta de iCloud Drive, para que siga ahí si pierdes el móvil." : "Guárdala fuera de este móvil, por si lo pierdes."}</p></section>
+  <section class="sec"><h2>Copia de seguridad</h2><p>${tCopia()}. Tienes ${todos.length} movimientos y ${nr} comercios aprendidos.</p><div class="fila"><button class="b p" data-a="copia">Guardar copia</button><button class="b" data-a="restaurar">Traer una copia</button><button class="b" data-a="csv">Exportar a CSV</button></div><p class="mut peq">${IOS ? "Elige «Guardar en Archivos» y una carpeta de iCloud Drive, para que siga ahí si pierdes el móvil." : ANDROID ? "Se guarda en Descargas. Súbela a Google Drive, para que siga ahí si pierdes el móvil." : "Guárdala fuera de este móvil, por si lo pierdes."}</p></section>
   <section class="sec"><label class="pre" style="grid-template-columns:minmax(0,1fr) 178px"><span><b>Contar desde</b><br><span class="mut peq">Lo anterior es historial</span></span><input type="month" data-c="desde" id="aj-de" value="${ini()}" style="padding-inline:8px"></label></section>
   <section class="sec"><h2>Privacidad</h2><p>Tus datos están solo en este móvil: no hay cuenta ni servidor. Del número de cuenta solo se guardan las cuatro últimas cifras.</p><p>Al buscar precios, el servicio de cotizaciones recibe el nombre o código de la inversión. Nunca cuánto tienes.</p><button class="b r" data-a="borrar">${Date.now() - armado < 5000 ? "Pulsa otra vez: se borra todo y no se puede deshacer" : "Borrar todos mis datos"}</button><p class="mut peq">Versión ${VER}</p></section>`;
 }
-const vMas = () => { const n = bzPropuestas().grupos.reduce((a, g) => a + g.bs.length, 0), k = {historico: "ac", bizums: "boton", fijos: "rojob", plan: "verdeb", ajustes: "mut"}; return `${tit("Más")}<section class="sec" style="padding-block:4px"><div class="lis">${SEC.slice(3).map(([v, t]) => `<a class="li con" href="#${v}"><span class="ic" style="--t:var(--${k[v]})">${ic(v)}</span><b style="font-weight:500">${t}</b><span class="ch">${v === "bizums" && n ? `<span class="gl num">${n}</span>` : ""}</span></a>`).join("")}</div></section><button class="b" data-a="subir">Subir fichero del banco</button><p class="mut peq" style="text-align:center"><span id="estado2"></span>. ${tCopia()}.</p>`; };
+const vMas = () => { const n = bzPropuestas().grupos.reduce((a, g) => a + g.bs.length, 0), k = {cuentas: "naranja", historico: "ac", bizums: "boton", fijos: "rojob", plan: "verdeb", ajustes: "mut"}; return `${tit("Más")}<section class="sec" style="padding-block:4px"><div class="lis">${SEC.slice(3).map(([v, t]) => `<a class="li con" href="#${v}"><span class="ic" style="--t:var(--${k[v]})">${ic(v)}</span><b style="font-weight:500">${t}</b><span class="ch">${v === "bizums" && n ? `<span class="gl num">${n}</span>` : ""}</span></a>`).join("")}</div></section><button class="b" data-a="subir">Subir fichero del banco</button><p class="mut peq" style="text-align:center"><span id="estado2"></span>. ${tCopia()}.</p>`; };
 
 // ---------- histórico: el año (entró, gastado, ahorrado), el ahorro de cada mes y el desglose de lo gastado o lo invertido ----------
 function historico() {
@@ -416,11 +444,11 @@ async function usaCod(i) {
 let form = null; const dl = $("dl"), dlc = $("dlc");
 const freq = () => { const n = {}; V.slice(0, 400).forEach((m) => m.imp < 0 && (n[m.cat] = (n[m.cat] || 0) + (m.o === "m" ? 3 : 1))); return L.ordenCats({c: aj.cats?.c}, "g", L.GASTO).filter((c) => c !== "Efectivo sin detallar").sort((a, b) => (n[b] || 0) - (n[a] || 0)); };
 const prods = () => Object.entries(inv).filter(([, p]) => p && !p.del);
-const plats = () => [...new Set([...prods().map(([, p]) => p.donde).filter(Boolean), "Trade Republic", "MyInvestor", "Revolut", "CaixaBank", "DEGIRO", "Binance"])];
+const plats = () => [...new Set([...prods().map(([, p]) => p.donde).filter(Boolean), "Trade Republic", "MyInvestor", "Revolut", "BBVA", "DEGIRO", "Binance"])];
 function abreForm(f) { form = f; pintaForm(); if (!dl.open) dl.showModal(); dl.scrollTop = 0; if (!f.id && !f.imp && f.tipo !== "inv") setTimeout(() => $("a-imp")?.focus(), 60); }
-const nuevo = (x) => abreForm({tipo: "gasto", imp: "", cat: "", com: "", pago: "tarjeta", per: 1, fc: "", nota: "", todas: false, inv: "", ret: "", uds: "", pu: "", cms: "", org: "", np_nom: "", np_tipo: "Acciones", np_tick: "", np_mer: "", np_eur: null, np_td: null, cand: null, donde: "", donde2: "", ult: [], ...x});
+const nuevo = (x) => abreForm({tipo: "gasto", imp: "", cat: "", com: "", pago: "tarjeta", per: 1, fc: "", nota: "", todas: false, inv: "", ret: "", uds: "", pu: "", cms: "", org: "", cu: buenaCu(marca("cu")), np_nom: "", np_tipo: "Acciones", np_tick: "", np_mer: "", np_eur: null, np_td: null, cand: null, donde: "", donde2: "", ult: [], ...x});
 const nuevaInv = (id, ret) => nuevo({tipo: "inv", cat: "Inversión", inv: id || (prods().length ? "" : "nuevo"), ret: ret ? "1" : ""});
-function editar(id) { const m = porId.get(id); if (!m) return; const iv = m.cat === "Inversión"; nuevo({id, tipo: iv ? "inv" : m.imp < 0 ? "gasto" : "cobro", inv: iv ? L.destino(m) || "" : "", ret: m.imp > 0 ? "1" : "", uds: cm(m.uds), pu: m.uds ? cm(m.pu ?? Math.abs(m.imp) / m.uds, 6) : "", cms: cm(m.cms), org: m.org || "", ult: m.uds ? ["uds", "imp"] : ["imp"], imp: cm(Math.abs(m.imp), 2), cat: m.cat, com: m.com || "", pago: m.pago || "tarjeta", per: m.per || 1, punt: !!m.pt, fc: m.fc, fijaF: true, nota: m.nota || "", todosDe: m.o === "b" && !L.esBizum(m)}); }
+function editar(id) { const m = porId.get(id); if (!m) return; const iv = m.cat === "Inversión"; nuevo({id, tipo: iv ? "inv" : m.imp < 0 ? "gasto" : "cobro", inv: iv ? L.destino(m) || "" : "", ret: m.imp > 0 ? "1" : "", uds: cm(m.uds), pu: m.uds ? cm(m.pu ?? Math.abs(m.imp) / m.uds, 6) : "", cms: cm(m.cms), org: m.org || "", cu: buenaCu(m.cu), ult: m.uds ? ["uds", "imp"] : ["imp"], imp: cm(Math.abs(m.imp), 2), cat: m.cat, com: m.com || "", pago: m.pago || "tarjeta", per: m.per || 1, punt: !!m.pt, fc: m.fc, fijaF: true, nota: m.nota || "", todosDe: m.o === "b" && !L.esBizum(m)}); }
 const deInv = (f) => f.inv === "nuevo" ? {nom: f.np_nom.trim(), tipo: f.np_tipo, tick: f.np_tick.trim() || null, donde: (f.donde === "otra" ? f.donde2 : f.donde).trim() || null, modo: TIP[f.np_tipo] ? "uds" : "val", ...(f.np_mer ? {mer: f.np_mer} : {}), ...(f.np_td ? {td: f.np_td} : {}), ...(f.np_eur ? {pre: {[hoy()]: f.np_eur}} : {})} : inv[f.inv] || null;
 // Con dos de los tres datos (total, cuántas y precio) sale el tercero. La comisión va aparte del precio
 function terna(f) {
@@ -428,13 +456,14 @@ function terna(f) {
   const k = fal[0], v = k === "imp" ? u && p && u * p + c : k === "uds" ? t && p && (t - c) / p : t && u && (t - c) / u; f[k] = v > 0 ? cm(v, k === "imp" ? 2 : k === "uds" ? 8 : 6) : ""; const i = $("a-" + k); if (i && i !== document.activeElement) i.value = f[k];
 }
 const cuenta = (f, P) => { const u = L.numero(f.uds), p = L.numero(f.pu), t = L.numero(f.imp); return u > 0 && p > 0 && t > 0 ? `${nU(u, P?.tipo)} a ${fp(p)}` : ""; };
+const im0 = (f) => f.tipo === "cobro" || (f.tipo === "inv" && f.ret);
 function pintaForm() {
   const f = form, m = f.id && porId.get(f.id), banco = m?.o === "b", g = f.tipo === "gasto", iv = f.tipo === "inv", ps = prods(), P = iv ? deInv(f) : null, ud = P?.modo === "uds", y = dl.scrollTop;
   const rad = (n, l, v) => l.map(([x, t]) => `<label><input type="radio" name="${n}" value="${E(x)}" ${String(v) === String(x) ? "checked" : ""}>${E(t)}</label>`).join("");
   const cs = catsDe(g ? "g" : "i"), vis = f.todas || !g ? [...cs, ...L.NEUTRO.filter((c) => f.id || (g && c !== "Inversión"))] : cs.slice(0, 8); if (f.cat && !vis.includes(f.cat)) vis.push(f.cat);
   const imp = L.numero(f.imp), marca = m && (aj.fijos || {})[L.clave(m.com)], coms = [...new Set(V.filter((x) => x.com && x.imp < 0).slice(0, 300).map((x) => x.com))].slice(0, 60);
   const titulo = iv ? (f.ret ? (ud || !P ? "Venta" : "Retirada") : ud || !P ? "Compra" : "Aportación") : g ? "Gasto" : "Cobro";
-  const cabeza = banco ? `<div style="text-align:center"><p class="gm num">${ec(Math.abs(m.imp))}</p><p class="mut peq" style="margin-top:6px">${E(m.c)}<br>Lo cobró el banco el ${dia(m.f)}${m.unidos.length ? `. Te costó <b>${ec(-m.neto)}</b> tras los Bizums` : ""}</p></div>` : iv && (ud || !P) ? "" : `<input id="a-imp" name="imp" inputmode="decimal" placeholder="0,00 €" aria-label="Importe en euros" value="${E(f.imp)}">`;
+  const cabeza = banco ? `<div style="text-align:center"><p class="gm num">${ec(Math.abs(m.imp))}</p><p class="mut peq" style="margin-top:6px">${E(m.c)}<br>Lo cobró el banco el ${dia(m.f)}${cuentas().length > 1 ? ` en ${E(nomCu(L.cuentaDe(m)))}` : ""}${m.unidos.length ? `. Te costó <b>${ec(-m.neto)}</b> tras los Bizums` : ""}</p></div>` : iv && (ud || !P) ? "" : `<input id="a-imp" name="imp" inputmode="decimal" placeholder="0,00 €" aria-label="Importe en euros" value="${E(f.imp)}">`;
   const fechas = `<div class="gru">${fr(iv ? "Fecha" : "Fecha de compra", `<input type="date" id="a-fc" name="fc" value="${f.fc || hoy()}" max="${iv ? hoy() : L.masDias(hoy(), 366)}">`)}${fr("Nota", `<input id="a-nota" name="nota" value="${E(f.nota)}" maxlength="120" placeholder="Opcional">`)}</div>`;
   const dt = P && (TIP[P.tipo] || TIP.Acciones), det = m && L.plataforma(`${m.c || ""} ${m.com || ""}`), sals = banco ? [...new Set([det, ...ps.map(([, p]) => p.donde)].filter(Boolean))].map((n) => [L.idSaldo(n), `Saldo en ${n}`]) : [], pd = P?.donde;
   const cuerpo = iv ? `${banco ? "" : `<div class="seg">${rad("ret", [["", P && !ud ? "Aportar" : "Comprar"], ["1", P && !ud ? "Retirar" : "Vender"]], f.ret)}</div>`}${cabeza}
@@ -448,7 +477,8 @@ function pintaForm() {
   ${m && g ? `<div class="gru"><label class="fr ck"><span>Gasto puntual<br><span class="mut peq">No cuenta para tu media</span></span><input type="checkbox" name="punt" id="a-punt" ${f.punt ? "checked" : ""}></label></div>` : ""}
   ${m?.unidos.length ? `<p class="et">Bizums unidos</p><div class="gru">${m.unidos.map((i) => porId.get(i)).map((b) => `<div class="li"><span>${E(b.com)}<small>${dia(b.fc)} · ${ec(b.imp)}</small></span><button type="button" class="b t" data-a="separar" data-id="${b.id}">Separar</button></div>`).join("")}</div>` : ""}
   ${m && !g ? (m.un ? `<div class="entre" style="align-items:center"><span>Unido a <b>${E([...new Set(m.uns.map((i) => porId.get(i)?.com))].join(" y "))}</b></span><button type="button" class="b" data-a="separar" data-id="${m.id}">Separar</button></div>` : `<button type="button" class="b" data-a="elegir" data-id="${m.id}">Unir a un gasto</button>`) : ""}`;
-  dlc.innerHTML = `<form id="fo" autocomplete="off" novalidate>${cabD(titulo, "Guardar")}<div class="cu">${cuerpo}
+  const lcu = !banco && (!iv || P) && cuentas().length > 1 ? `<p class="et">${im0(f) ? "¿En qué cuenta?" : "¿De qué cuenta?"}</p><div class="chips">${rad("cu", cuentas().map(([i, c]) => [i, c.nom]), f.cu)}</div>` : "";
+  dlc.innerHTML = `<form id="fo" autocomplete="off" novalidate>${cabD(titulo, "Guardar")}<div class="cu">${cuerpo}${lcu}
   ${f.todosDe ? `<div class="gru"><label class="fr ck"><span>${iv ? "Hacer siempre lo mismo con estos cargos" : "Usar siempre esta categoría y este nombre en este comercio"}</span><input type="checkbox" name="todosde" id="a-todos" ${iv || otraRegla(m, m.cat, m.inv) || /revolut|paypal|bizum/i.test(m.com || "") ? "" : "checked"}></label></div>` : ""}
   ${m?.ap ? `<div class="entre" style="align-items:center"><span class="mut">Unido a un apunte tuyo.</span><button type="button" class="b t" data-a="desapunte" data-id="${m.id}">No es el mismo</button></div>` : ""}${f.id ? `<button type="button" class="b r" data-a="quitar">Quitar</button>` : ""}</div></form>`;
   dl.scrollTop = y;
@@ -484,6 +514,7 @@ dl.addEventListener("submit", (e) => {
   im = L.r2(im) * (banco ? Math.sign(m.imp) : f.tipo === "gasto" || (iv && !f.ret) ? -1 : 1);
   if (iv) { if (pid === "nuevo") { pid = "i" + Date.now().toString(36); ps.push(ip(pid, P)); } f.cat = "Inversión"; f.com = P?.nom || (pid.startsWith("s-") ? m?.com || "Transferencia" : "Inversión"); f.per = 1; org = banco ? null : f.org || null; }
   const x = {inv: pid, uds, pu, cms, org}, fc = f.fijaF && f.fc ? f.fc : hoy(), cat = f.cat || (im < 0 ? "Otros" : "Cobros por Bizum"), com = f.com.trim() || nombreCat(cat), per = im < 0 && +f.per > 1 ? +f.per : null, nota = f.nota.trim() || null, ab = ec(Math.abs(im));
+  if (!banco && cuentas().length > 1) { x.cu = f.cu; marca("cu", f.cu); }
   if (!m) {
     const id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7), mo = {o: "m", f: null, fc, imp: im, com, cat, pago: f.pago, per, nota, est: 0, ...x}, b = org ? null : buscaCargo({...mo, id});
     if (b) { mo.abs = b.id; ps.push(parche(b.id, {del: null, fc, est: 0, cat, com: f.com.trim() || b.com, per, nota, ap: id, duda: null, inv: pid, uds, pu, cms})); }
@@ -498,7 +529,8 @@ dl.addEventListener("submit", (e) => {
 // Si el cargo del banco ya está subido cuando apuntas a mano, se unen al momento
 function buscaCargo(m) { if (m.pago === "efectivo") return null; const c = todos.filter((b) => b.o === "b" && !b.ap && Math.abs(b.imp - m.imp) < 0.005).map((b) => ({...b})); const p = L.casar(c, [{...m}]); return p[0]?.[1] || null; }
 function cierra() { if (dl.open) dl.close(); }
-dl.addEventListener("close", () => { form = CE = OR = null; imp = null; pide++; dlc.innerHTML = ""; if (!tE.hidden) ponToast(); else if (tE.parentNode !== document.body) document.body.append(tE); });
+dl.addEventListener("submit", (e) => { const f = e.target; if (f.id === "fcu") guardaCuenta(f); if (f.id === "fco") copiaClave(); if (f.id === "fcr") abreCopia(); });
+dl.addEventListener("close", () => { cifrada = null; form = CE = OR = null; imp = null; pide++; dlc.innerHTML = ""; if (!tE.hidden) ponToast(); else if (tE.parentNode !== document.body) document.body.append(tE); });
 dl.addEventListener("click", (e) => { if (e.target === dl) cierra(); });
 function elegir(id) {
   const b = porId.get(id); if (!b) return; const c = L.candidatos(V, b).slice(0, 14).map((x) => x.m), r = V.filter((m) => m.imp < 0 && L.esGasto(m) && -m.neto > 0.01 && !c.includes(m) && Math.abs(L.dn(b.fc) - L.dn(m.fc)) <= 60).slice(0, 40); form = null;
@@ -592,7 +624,7 @@ let imp = null;
 const carga = (src) => new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("No he podido abrir el lector de Excel. Cierra la app y ábrela otra vez.")); document.head.appendChild(s); });
 async function lee(file) {
   const buf = await file.arrayBuffer(), u8 = new Uint8Array(buf), ini = String.fromCharCode(...u8.slice(0, 8));
-  if (ini.startsWith("%PDF")) throw new Error("Es un PDF. Descarga el Cuaderno 43 o el Excel.");
+  if (ini.startsWith("%PDF")) throw new Error("Es un PDF. Descarga los movimientos en Excel.");
   const excel = ini.startsWith("PK") || (u8[0] === 0xd0 && u8[1] === 0xcf) || /\.xlsx?$/i.test(file.name);
   if (excel) {
     if (!window.XLSX) await carga("xlsx.js");
@@ -609,19 +641,48 @@ async function sube(files) {
   if (demo) return toast("Sal primero de los datos inventados"); if (!listo) return toast("Espera un momento: aún estoy abriendo tus datos");
   toast("Leyendo…"); const ok = [], mal = [];
   for (const f of files) try { for (const x of await lee(f)) ok.push({...x, nombre: f.name}); } catch (e) { mal.push(`${f.name}: ${e.message}`); }
-  quitaToast(); const pr = L.preparar(ok.map((x) => x.movs), todos, {reglas: aj.reglas || {}, retraso: aj.retraso ?? 2}); imp = {ok, ...pr};
+  quitaToast(); for (const x of ok) x.cu = (x.cta && cuentas().find(([, c]) => c.cta === x.cta)?.[0]) || cuentaPara(x); pintaImp({ok, mal, tq: {}});
+}
+// De qué cuenta es un fichero: la que ya tiene más movimientos suyos. Si no hay ninguno, el Excel de BBVA va a la principal y lo demás, a la última usada
+function cuentaPara(x) {
+  const k = (m) => `${m.f}|${m.imp}|${L.clave(m.c)}`, s = new Set(x.movs.map(k)), n = {}; for (const m of todos) if (m.o === "b" && s.has(k(m))) n[L.cuentaDe(m)] = (n[L.cuentaDe(m)] || 0) + 1;
+  const g = Object.entries(n).sort((a, b) => b[1] - a[1])[0]; return buenaCu(g ? g[0] : x.bbva ? PR : marca("cuf"));
+}
+// Se vuelve a calcular al cambiar de cuenta: los repetidos y los traspasos dependen de ella
+function pintaImp(base) {
+  const {ok, mal, tq} = base, y = dl.open ? dl.scrollTop : 0; for (const x of ok) for (const m of x.movs) m.cu = x.cu === PR ? null : x.cu;
+  const pr = L.preparar(ok.map((x) => x.movs), todos, {reglas: aj.reglas || {}, retraso: aj.retraso ?? 0}); imp = {ok, mal, tq, ...pr}; const nc = (id) => { const x = ok.find((y) => y.nueva != null && y.cu === id); return x ? x.nueva || "la cuenta nueva" : nomCu(id); };
   const fs = ok.flatMap((x) => x.movs.map((m) => m.f)).sort();
   abre(`<div>${cabD(ok.length ? "Antes de guardar" : "No se ha podido leer", "", pr.nuevos.length ? "Cancelar" : "Cerrar")}<div class="cu">${mal.map((x) => `<p class="mal">${E(x)}</p>`).join("")}
-  ${ok.map((x) => `<section class="sec"><div><h3 style="overflow-wrap:anywhere">${E(x.nombre)}</h3><p class="mut peq">${x.tipo}${x.cta ? ` · cuenta acabada en ${E(x.cta)}` : ""} · ${x.movs.length} movimientos</p></div><p>${x.cuadra === true ? `<b class="bien">Cuadra con el saldo del banco.</b>${x.fin != null ? ` Acaba en ${ec(x.fin)}.` : ""}` : x.cuadra === false ? `<b class="mal">No cuadra con el saldo del banco.</b>${x.fin != null && x.suma != null ? ` Debería acabar en ${ec(x.fin)} y sale ${ec(x.suma)}.` : ""} Puede faltar algún movimiento.` : "El fichero no trae saldos para comprobarlo."}${x.malas ? ` ${x.malas} ${x.malas === 1 ? "línea no se ha" : "líneas no se han"} podido leer.` : ""}</p></section>`).join("")}
+  ${ok.map((x) => `<section class="sec"><div><h3 style="overflow-wrap:anywhere">${E(x.nombre)}</h3><p class="mut peq">${x.tipo}${x.cta ? ` · cuenta acabada en ${E(x.cta)}` : ""} · ${x.movs.length} movimientos</p></div><p>${x.cuadra === true ? `<b class="bien">Cuadra con el saldo del banco.</b>${x.fin != null ? ` Acaba en ${ec(x.fin)}.` : ""}` : x.cuadra === false ? `<b class="mal">No cuadra con el saldo del banco.</b>${x.fin != null && x.suma != null ? ` Debería acabar en ${ec(x.fin)} y sale ${ec(x.suma)}.` : ""} Puede faltar algún movimiento.` : "El fichero no trae saldos para comprobarlo."}${x.malas ? ` ${x.malas} ${x.malas === 1 ? "línea no se ha" : "líneas no se han"} podido leer.` : ""}</p><div class="gru" style="padding:0">${fr("Cuenta", `<select data-cimp="${ok.indexOf(x)}">${cuentas().map(([i, c]) => `<option value="${E(i)}" ${x.nueva == null && x.cu === i ? "selected" : ""}>${E(c.nom)}</option>`).join("")}<option value="nueva" ${x.nueva != null ? "selected" : ""}>＋ Cuenta nueva</option></select>`)}${x.nueva != null ? fr("Nombre", `<input data-cnom="${ok.indexOf(x)}" maxlength="40" value="${E(x.nueva)}" placeholder="Ahorro, conjunta…">`) : ""}</div></section>`).join("")}
   ${ok.length ? `<section class="sec"><div class="st"><div><b class="num">${pr.nuevos.length}</b><span class="mut peq">nuevos</span></div><div><b class="num">${pr.repes}</b><span class="mut peq">repetidos, no se guardan</span></div><div><b class="num">${pr.casados.length}</b><span class="mut peq">unidos a apuntes tuyos</span></div></div><p class="mut peq">Del ${dia(fs[0])} al ${dia(fs.at(-1))} de ${fs.at(-1).slice(0, 4)}.</p></section>` : ""}
   ${pr.casados.length ? `<p class="et">Estos ya los habías apuntado</p><div class="gru">${pr.casados.slice(0, 30).map(([m, b]) => `<div class="li"><span>${E(m.com)}<small>lo apuntaste el ${dia(m.fc)}, el banco lo cobró el ${dia(b.f)}</small></span><span class="num">${ec(b.imp)}</span></div>`).join("")}</div>` : ""}
-  ${pr.nuevos.length ? `<button class="b p" data-a="importar">Guardar ${pr.nuevos.length} movimientos</button>` : ""}</div></div>`);
+  ${pr.traspasos.length ? `<p class="et">Traspasos entre tus cuentas</p><div class="gru">${pr.traspasos.map((t) => `<label class="fr ck"><span>${ec(t.e.imp)} de ${E(nc(L.cuentaDe(t.s)))} a ${E(nc(L.cuentaDe(t.e)))}<br><span class="mut peq">${dia(t.s.f)}${t.e.f !== t.s.f ? ` y ${dia(t.e.f)}` : ""}${t.seguro ? "" : " · no estoy seguro, compruébalo"}</span></span><input type="checkbox" data-tras="${t.s.id}|${t.e.id}" ${tq[`${t.s.id}|${t.e.id}`] ?? t.seguro ? "checked" : ""}></label>`).join("")}</div><p class="nota mut peq">Los marcados no contarán como gasto ni como ingreso.</p>` : ""}
+  ${pr.nuevos.length ? `<button class="b p" data-a="importar">Guardar ${pr.nuevos.length} movimientos</button>` : ""}</div></div>`); dl.scrollTop = y;
 }
+dl.addEventListener("change", (e) => {
+  const t = e.target, i = t.dataset.cimp; if (!imp) return;
+  if (t.dataset.tras) imp.tq[t.dataset.tras] = t.checked;
+  if (i != null) { const x = imp.ok[i]; if (t.value === "nueva") { x.cu = "c" + Date.now().toString(36) + i; x.nueva = ""; } else { x.cu = t.value; delete x.nueva; } pintaImp(imp); if (x.nueva === "") dl.querySelector(`[data-cnom="${i}"]`)?.focus(); }
+});
+dl.addEventListener("input", (e) => { const i = e.target.dataset?.cnom; if (imp && i != null) imp.ok[i].nueva = e.target.value; });
 function importar() {
-  const x = imp; if (!x) return; const g = {}; for (const m of x.nuevos) { const {id, ...r} = m; (g["m-" + m.f.slice(0, 7)] ||= {})[id] = r; }
+  const x = imp; if (!x) return; const g = {}, nv = new Set(x.nuevos), tp = [];
+  for (const [i, c] of x.ok.entries()) if (c.nueva != null) { const t = L.clave(c.nueva); if (!t || cuentas().some(([, y]) => L.clave(y.nom) === t) || x.ok.some((y, j) => j < i && y.nueva != null && L.clave(y.nueva) === t)) return invalida(dl.querySelector(`[data-cnom="${i}"]`), t ? "Ya hay una cuenta con ese nombre" : "Ponle un nombre a la cuenta"); }
+  const nc = (id) => x.ok.find((c) => c.nueva != null && c.cu === id)?.nueva.trim() || nomCu(id);
+  for (const t of x.traspasos) if (x.tq[`${t.s.id}|${t.e.id}`] ?? t.seguro) for (const [m, o, com] of [[t.s, t.e, `Traspaso a ${nc(L.cuentaDe(t.e))}`], [t.e, t.s, `Traspaso desde ${nc(L.cuentaDe(t.s))}`]]) { const p = {cat: "Traspaso propio", com, tr: o.id, duda: null}; if (nv.has(m)) Object.assign(m, p); else tp.push(parche(m.id, p)); }
+  for (const m of x.nuevos) { const {id, ...r} = m; (g["m-" + m.f.slice(0, 7)] ||= {})[id] = r; }
   const ps = Object.entries(g).map(([d, movs]) => ({d, p: {movs}})); for (const [m, b] of x.casados) ps.push(parche(m.id, {abs: b.id})); for (const m of x.tirar) ps.push(parche(m.id, {del: 1}));
-  const u = x.ok.filter((c) => c.fin != null && c.hasta).sort((a, b) => b.hasta.localeCompare(a.hasta))[0]; if (u && (!aj.saldo?.f || aj.saldo.f <= u.hasta)) ps.push({d: "ajustes", p: {saldo: {f: u.hasta, imp: u.fin}}});
+  ps.push(...tp); const us = {}; // el saldo de cada cuenta sale de su fichero más reciente
+  for (const c of x.ok) { const y = cuentas().find(([i]) => i === c.cu)?.[1], p = us[c.cu] ||= {}; if (c.nueva != null) p.nom = c.nueva.trim(); if (c.cta && !y?.cta) p.cta = c.cta; if (c.fin != null && c.hasta && !(y?.saldo?.f > c.hasta) && !(p.saldo?.f > c.hasta)) p.saldo = {f: c.hasta, imp: c.fin}; }
+  for (const c in us) if (Object.keys(us[c]).length) ps.push(cuP(c, us[c])); marca("cuf", x.ok.at(-1).cu);
   cierra(); S.k = x.nuevos.map((m) => m.fc.slice(0, 7)).sort().at(-1); if (S.v !== "resumen") location.hash = "resumen"; guarda(ps, `Guardados ${x.nuevos.length} movimientos`); if (L.sinCategoria(V).length) setTimeout(() => { if (!dl.open) ordenar(); }, 900);
+}
+// Ficheros que llegan con el menú Compartir de Android: sw.js los deja en esta caja y aquí se leen y se borran
+async function compartido() {
+  if (!window.caches) return; const c = await caches.open("compartido-gastos"), fs = [];
+  for (const k of await c.keys()) { const r = await c.match(k); fs.push(new File([await r.blob()], decodeURIComponent(r.headers.get("x-nombre") || "fichero"))); }
+  await caches.delete("compartido-gastos"); if (location.hash === "#compartido") history.replaceState(null, "", "#resumen"); if (fs.length) await sube(fs);
 }
 $("fich").onchange = (e) => { const f = [...e.target.files]; e.target.value = ""; if (f.length) sube(f); };
 ["dragover", "drop"].forEach((t) => document.addEventListener(t, (e) => { e.preventDefault(); if (t === "drop" && e.dataTransfer?.files.length) sube([...e.dataTransfer.files]); }));
@@ -662,10 +723,32 @@ async function excel(b) {
   try { if (!window.XLSX || !window.Excel) await trae(); d = libro(a); } catch { return toast("No he podido crear el Excel. Cierra la app y prueba otra vez"); }
   if (await baja(a ? `Gastos ${a}.xlsx` : "Gastos todos los años.xlsx", d, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) toast("Excel listo");
 }
-async function copia() { const h = hoy(), t = JSON.stringify({app: "gastos", v: 1, fecha: h, docs: docs()}); if (demo) return toast("Sal primero de los datos inventados"); if (await baja(`Gastos copia ${h}.json`, t, "application/json")) { marca("copia", h); marca("tocado", null); marca("copialuego", null); toast("Copia hecha"); pintar(); } }
+// La contraseña no se guarda en ningún sitio: de ella sale la clave (PBKDF2) que cifra la copia (AES-GCM)
+let cifrada = null; const ITER = 600000;
+const b64 = (u) => { let s = ""; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); }, de64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+async function claveDe(p, sal, it, uso) { const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(p.normalize("NFC")), "PBKDF2", false, ["deriveKey"]); return crypto.subtle.deriveKey({name: "PBKDF2", hash: "SHA-256", salt: sal, iterations: it}, k, {name: "AES-GCM", length: 256}, false, [uso]); }
+async function cifra(t, p) { const sal = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), d = await crypto.subtle.encrypt({name: "AES-GCM", iv}, await claveDe(p, sal, ITER, "encrypt"), new TextEncoder().encode(t)); return JSON.stringify({app: "gastos", v: 2, cif: {alg: "PBKDF2-SHA256/AES-256-GCM", it: ITER, sal: b64(sal), iv: b64(iv), d: b64(new Uint8Array(d))}}); }
+async function descifra({it, sal, iv, d}, p) { if (!(it > 0 && it <= 5e6)) throw new Error("copia"); return new TextDecoder().decode(await crypto.subtle.decrypt({name: "AES-GCM", iv: de64(iv)}, await claveDe(p, de64(sal), it, "decrypt"), de64(d))); }
+const campoC = (id, t, ac) => fr(t, `<input type="password" id="${id}" autocomplete="${ac}" maxlength="200">`);
+function hojaCopia() {
+  if (demo) return toast("Sal primero de los datos inventados"); form = null;
+  abre(`<form id="fco" novalidate>${cabD("Copia de seguridad", "")}<div class="cu"><p>Con contraseña, nadie podrá leer la copia aunque encuentre el archivo.</p><div class="gru">${campoC("co-1", "Contraseña", "new-password")}${campoC("co-2", "Repítela", "new-password")}</div><p class="nota mut peq">Guárdala bien: si la olvidas, esa copia no se puede recuperar.</p><button class="b p">Guardar con contraseña</button><button type="button" class="b t" data-a="copiasin">Guardar sin contraseña</button></div></form>`);
+}
+function copiaClave() { const a = $("co-1"), b = $("co-2"); if (a.value.length < 8) return invalida(a, "Usa al menos 8 caracteres"); if (a.value !== b.value) return invalida(b, "No coinciden"); copia(a.value); }
+async function abreCopia() {
+  const i = $("cr-1"), c = cifrada; if (!c) return; if (!i.value) return invalida(i, "Escribe la contraseña de la copia"); let t;
+  try { t = await descifra(c, i.value); } catch { return $("cr-1") && invalida($("cr-1"), "No se puede abrir: la contraseña no es esa o el archivo está dañado"); }
+  if (cifrada !== c) return; cierra(); let j; try { j = JSON.parse(t); } catch {} ponCopia(j);
+}
+async function copia(clave) { const h = hoy(); let t = JSON.stringify({app: "gastos", v: 1, fecha: h, docs: docs()}); if (demo) return toast("Sal primero de los datos inventados"); cierra(); if (clave) try { t = await cifra(t, clave); } catch { return toast("No he podido poner la contraseña. No se ha guardado ninguna copia"); } if (await baja(`Dinerico copia ${h}.json`, t, "application/json")) { marca("copia", h); marca("tocado", null); marca("copialuego", null); toast("Copia hecha"); pintar(); } }
 function csv() { const q = (s) => `"${String(s ?? "").replace(/"/g, '""').replace(/^[=+@-]/, "'$&")}"`, n = (x) => String(x).replace(".", ","); return "\ufeff" + ["Fecha de compra;Fecha de cargo;Dónde;Categoría;Importe;Coste real;Nota;Concepto del banco", ...V.map((m) => [m.fc, m.f || "", q(m.com), q(nombreCat(m.cat)), n(m.imp), n(m.neto), q(m.nota), q(m.c)].join(";"))].join("\r\n"); }
 $("copia").onchange = async (e) => {
-  const f = e.target.files[0]; e.target.value = ""; if (!f) return; let j; try { j = JSON.parse(await f.text()); if (!["gastos", "calderilla"].includes(j.app) || !esObj(j.docs)) throw 0; } catch { return toast("Ese archivo no es una copia de Gastos"); }
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return; let j; try { j = JSON.parse(await f.text()); } catch {}
+  if (j?.app !== "gastos" || !esObj(j.cif)) return ponCopia(j);
+  form = null; abre(`<form id="fcr" novalidate>${cabD("Abrir la copia", "")}<div class="cu"><p>Esta copia tiene contraseña.</p><div class="gru">${campoC("cr-1", "Contraseña", "current-password")}</div><button class="b p">Abrir</button></div></form>`); cifrada = j.cif;
+};
+function ponCopia(j) {
+  if (!["gastos", "calderilla"].includes(j?.app) || !esObj(j.docs)) return toast("Ese archivo no es una copia de la app");
   const ps = Object.entries(j.docs).filter(([d, p]) => /^(ajustes|inversiones|m-\d{4}-\d\d)$/.test(d) && esObj(p)).map(([d, p]) => ({d, p})), n = ps.reduce((a, x) => a + (x.d.startsWith("m-") ? Object.values(x.p.movs || {}).filter((m) => m && !m.del).length : 0), 0); if (!ps.length) return toast("La copia está vacía");
   if (!j.docs.ajustes?.desde && !aj.desde) ps.push({d: "ajustes", p: {desde: j.app === "calderilla" ? "2027-01" : hoy().slice(0, 7)}});
   const rn = L.reglasDe(ps.filter((x) => x.d.startsWith("m-")).flatMap((x) => Object.entries(x.p.movs || {}).filter(([, m]) => m && m.fc && m.c).map(([id, m]) => ({...m, id}))), j.docs.ajustes?.reglas); if (Object.keys(rn).length) ps.push({d: "ajustes", p: {reglas: rn}}); // lo que ya tenías ordenado se queda aprendido
@@ -678,7 +761,7 @@ function inventa() {
     [[3, 42.3], [9, 38.1], [16, 51.7], [23, 36.4], [29, 44]].forEach(([d, v]) => a(k, d, -(v + i * 2), "COMPRA TARJETA · MERCADONA", "12")); [4, 7, 11, 14, 18, 21, 25].forEach((d) => a(k, d, -(3.2 + (d % 3) * 0.6), "COMPRA TARJETA · CAFETERIA LA ESQUINA", "12")); [[10, 18.5], [24, 22.9]].forEach(([d, v]) => a(k, d, -v, "COMPRA TARJETA · GLOVO", "12"));
     a(k, 14, -[96, 124, 88, 120][i], "COMPRA TARJETA · RESTAURANTE LA TERRAZA", "12"); const p = [96, 124, 88, 120][i] / 4; ["PERSONA UNO CENA", "PERSONA DOS", "PERSONA TRES"].forEach((n, j) => a(k, 13 + j, p, "BIZUM RECIBIDO · " + n, "04")); a(k, 20, 25, "BIZUM RECIBIDO · PERSONA CUATRO", "04"); a(k, 13, -(24 + i * 7), "COMPRA TARJETA · REPSOL", "12"); a(k, 27, -[24, 61, 33, 45][i], "COMPRA TARJETA · DECATHLON", "12"); a(k, 19, -40, "REINTEGRO CAJERO", "11"); a(k, 22, -(9.5 + i * 4), "COMPRA TARJETA · KIOSKO NOVEDADES", "12");
   });
-  const r = L.preparar([l], [], {reglas: {}, retraso: 2}), o = {ajustes: {tema: aj.tema || null, meta: 250, pres: {"Supermercado": 200, "Restaurantes": 90, "Compras": 60, "Transporte": 40, "Suscripciones": 30}}};
+  const r = L.preparar([l], [], {reglas: {}, retraso: 2}), o = {ajustes: {cuentas: {[PR]: {nom: "BBVA", saldo: {f: h, imp: 1840.5}}, cdemo: {nom: "Ahorro", saldo: {f: h, imp: 3200}}}, tema: aj.tema || null, meta: 250, pres: {"Supermercado": 200, "Restaurantes": 90, "Compras": 60, "Transporte": 40, "Suscripciones": 30}}};
   const d = (n) => L.masDias(h, -n); // inversiones inventadas: productos y precios que no existen
   o.inversiones = {p: {d1: {nom: "Empresa Ejemplo", tipo: "Acciones", donde: "Plataforma A", modo: "uds", pre: {[d(120)]: 51.3, [d(90)]: 48.9, [d(60)]: 52.4, [d(30)]: 53.1, [d(8)]: 54.2}}, d2: {nom: "Fondo mundial inventado", tipo: "Fondo", donde: "Plataforma B", modo: "uds", pre: {[d(200)]: 101.2, [d(140)]: 104.8, [d(80)]: 103.1, [d(35)]: 108.6, [d(8)]: 110.35}}, d3: {nom: "Moneda inventada", tipo: "Cripto", donde: "Plataforma A", modo: "uds", pre: {[d(100)]: 61200, [d(60)]: 57400, [d(25)]: 55900, [d(8)]: 54100}}, d4: {nom: "Cuenta remunerada", tipo: "Cuenta remunerada o depósito", donde: "Plataforma A", modo: "val", val: {[d(100)]: {v: 1006, n: 0}, [d(8)]: {v: 1013.4, n: 0}}}}};
   const op = (id, f, imp, inv, x) => { (o["m-" + f.slice(0, 7)] ||= {movs: {}}).movs[id] = {o: "m", f: null, fc: f, imp, inv, cat: "Inversión", com: o.inversiones.p[inv].nom, pago: "tarjeta", org: "previa", ...x}; };
@@ -688,7 +771,7 @@ function inventa() {
 }
 async function borra() {
   if (demo) return toast("Sal primero de los datos inventados"); if (Date.now() - armado > 5000) { armado = Date.now(); pintar(); setTimeout(() => S.v === "ajustes" && pintar(true), 5100); return; }
-  armado = 0; cola = []; persiste(); try { if (col) await col.vacia(); remoto = {}; for (const k of ["copia", "copialuego", "tocado", "precios", "preciomal", "td"]) marca(k, null); toast("Todo borrado"); } catch { toast("No se ha podido borrar todo. Cierra la app y prueba otra vez"); } calcula(); location.hash = "resumen"; pintar();
+  armado = 0; cola = []; persiste(); try { if (col) await col.vacia(); remoto = {}; for (const k of ["copia", "copialuego", "tocado", "precios", "preciomal", "td", "cu", "cuf"]) marca(k, null); toast("Todo borrado"); } catch { toast("No se ha podido borrar todo. Cierra la app y prueba otra vez"); } calcula(); location.hash = "resumen"; pintar();
 }
 
 // ---------- botones ----------
@@ -700,6 +783,8 @@ const HAZ = {
   subir: () => $("fich").click(), cerrar: cierra, editar: (b) => editar(b.dataset.id), elegir: (b) => elegir(b.dataset.id), importar, deshacer: () => { const f = tF; quitaToast(); f?.(); }, todascat: () => { form.todas = true; pintaForm(); },
   cats: () => entraEd(), cated: () => entraEd(form.cat), catfin: () => { CE = null; form.todas = true; pintaForm(); }, catmas: (b) => { entraEd(form.cat); catAct("nueva", "", b.dataset.id); }, catn: (b) => catAct("nom", b.dataset.id, b.closest(".ed").dataset.t), catm: (b) => catAct("nueva", "", b.closest(".ed").dataset.t), catq: (b) => catQuita(b.dataset.id, b.closest(".ed").dataset.t), catno: () => { CE.act = null; pintaCE(); }, catok: () => catOk(), catsi: () => catBorra(CE.act.id, $("ce-a").value),
   mes: (b) => { S.k = L.mesMas(S.k, +b.dataset.n); S.n = 80; pintar(); }, ir: (b) => { S.k = b.dataset.n; pintar(); }, mas80: () => { S.n += 200; pintar(); }, tipo: (b) => { S.tipo = b.dataset.id; pintar(); },
+  cuenta: (b) => hojaCuenta(b.dataset.id), quitacuenta: (b) => quitaCuenta(b.dataset.id), vercuenta: (b) => { cierra(); S.cu = b.dataset.id; S.cat = ""; S.tipo = "todos"; S.q = ""; S.v === "movimientos" ? pintar() : location.hash = "movimientos"; },
+  copiasin: () => copia(),
   vercat: (b) => { S.cat = b.dataset.id; S.tipo = "todos"; S.q = ""; S.v === "movimientos" ? pintar() : location.hash = "movimientos"; }, buscar: (b) => { S.q = b.dataset.id; S.cat = ""; S.tipo = "todos"; location.hash = "movimientos"; },
   unirtodo: () => { const g = bzPropuestas().grupos, ps = g.flatMap((x) => x.bs.map((b) => parche(b.id, {un: bzIds(x.ms), ok: null}))); guarda(ps, `${ps.length} Bizums unidos a ${g.length} gastos`); },
   unir: (b) => { const m = porId.get(ids(b.dataset.id)[0]), bs = ids(b.dataset.b); cierra(); guarda(bs.map((i) => parche(i, {un: b.dataset.id, ok: null, cat: "Cobros por Bizum"})), `${bs.length === 1 ? "Unido" : bs.length + " Bizums unidos"} a ${m.com}`); },
@@ -708,7 +793,7 @@ const HAZ = {
   desapunte: (b) => { const m = porId.get(b.dataset.id); cierra(); guarda([parche(m.ap, {abs: null}), parche(m.id, {ap: null, fc: m.f, com: L.comercio(m.c), per: null, nota: null})], "Separados: ahora son dos gastos"); },
   rec: (b) => guarda([{d: "ajustes", p: {rec: {[b.dataset.id]: (aj.rec || {})[b.dataset.id] ? null : 1}}}]), ordenar, orpon: (b) => orPon(b.dataset.id), orsalta: () => { OR.i++; pintaOrden(); }, oratras: () => { OR.i--; pintaOrden(); }, copialuego: () => { marca("copialuego", L.masDias(hoy(), 2)); pintar(); }, aqui: () => { marca("aqui", 1); puertaPuesta = false; pintar(); },
   proponer: () => { const ks = mesesPrev(); guarda([{d: "ajustes", p: {pres: L.proponer(V, ks)}}], "Presupuestos rellenados"); },
-  excel, copia, csv: () => baja(`Gastos ${hoy()}.csv`, csv(), "text/csv"), restaurar: () => $("copia").click(), borrar: borra,
+  excel, copia: hojaCopia, csv: () => baja(`Gastos ${hoy()}.csv`, csv(), "text/csv"), restaurar: () => $("copia").click(), borrar: borra,
   demo: () => { demo = inventa(); S.k = hoy().slice(0, 7); calcula(); location.hash = "resumen"; S.v = "resumen"; pintar(); scrollTo(0, 0); }, salirdemo: () => { demo = null; calcula(); pintar(); },
   instalar: async () => { const a = avisoInst; avisoInst = null; await a?.prompt(); pintar(); }, actualiza: () => { quiereSW = true; $("nueva").hidden = true; espSW?.postMessage("ya"); }
 };
@@ -723,7 +808,7 @@ $("main").addEventListener("change", (e) => {
   const v = n === null ? null : L.r2(n), id = t.dataset.id; setTimeout(() => { const sig = document.activeElement?.id; guarda([{d: "ajustes", p: c === "pres" ? {pres: {[id]: v}} : {[c]: v}}], "Guardado"); if (sig) $(sig)?.focus(); }, 0); // después del cambio de foco, para no perder el campo siguiente
 });
 document.addEventListener("keydown", (e) => { if (e.key === "n" && !e.metaKey && !e.ctrlKey && !dl.open && !e.target.closest?.("input,select,textarea")) { e.preventDefault(); nuevo(); } });
-function ruta() { const h = location.hash.slice(1); if (h === "apuntar") { if (!dl.open) nuevo(); return; } const v = SEC.some(([x]) => x === h) || h === "mas" ? h : "resumen"; if (v !== S.v) { S.v = v; if (v !== "movimientos") { S.cat = ""; S.q = ""; S.tipo = "todos"; } scrollTo(0, 0); } pintar(); }
+function ruta() { const h = location.hash.slice(1); if (h === "apuntar") { if (!dl.open) nuevo(); return; } const v = SEC.some(([x]) => x === h) || h === "mas" ? h : "resumen"; if (v !== S.v) { S.v = v; if (v !== "movimientos") { S.cat = S.cu = ""; S.q = ""; S.tipo = "todos"; } scrollTo(0, 0); } pintar(); }
 addEventListener("hashchange", ruta);
 
 // ---------- arranque ----------
@@ -738,9 +823,9 @@ if ("serviceWorker" in navigator) {
   navigator.serviceWorker.addEventListener("controllerchange", () => { if (quiereSW) { quiereSW = false; location.reload(); } });
 }
 (async () => {
-  if (!HTMLElement.prototype.showPopover || !CSS.supports("selector(:has(a))")) { $("main").innerHTML = `<h1>Gastos</h1><p>Esta app necesita iOS 17 o posterior, o un Chrome reciente. Actualiza el móvil y vuelve a abrirla.</p>`; return; }
+  if (!HTMLElement.prototype.showPopover || !CSS.supports("selector(:has(a))")) { $("main").innerHTML = `<h1>Dinerico</h1><p>Esta app necesita iOS 17 o posterior, o un Chrome reciente. Actualiza el móvil y vuelve a abrirla.</p>`; return; }
   calcula(); const h = location.hash.slice(1);
   try { await Almacen.abre(); remoto = await Almacen.todo(); col = Almacen; if (!puertaPuesta) navigator.storage?.persist?.().catch(() => {}); } catch { fallo = "sin"; }
-  listo = true; calcula(); if (h && !puertaPuesta) ruta(); else pintar(); vacia(); autoPrecios();
+  listo = true; calcula(); if (h && !puertaPuesta) ruta(); else pintar(); vacia(); autoPrecios(); if (!puertaPuesta) compartido().catch(() => toast("No he podido abrir el fichero compartido. Usa «Subir fichero»"));
 })();
 }

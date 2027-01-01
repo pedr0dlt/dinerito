@@ -66,7 +66,7 @@
     const eur = (s) => parseInt(s, 10) / 100;
     for (const l of texto.split(/\r?\n/)) {
       const t = l.slice(0, 2);
-      if (t === "11") { q = {cta: l.slice(16, 20), desde: f6(l.slice(20, 26)), hasta: f6(l.slice(26, 32)), ini: (l[32] === "1" ? -1 : 1) * eur(l.slice(33, 47)), movs: [], fin: null}; cuentas.push(q); m = null; }
+      if (t === "11") { q = {ent: l.slice(2, 6), cta: l.slice(16, 20), desde: f6(l.slice(20, 26)), hasta: f6(l.slice(26, 32)), ini: (l[32] === "1" ? -1 : 1) * eur(l.slice(33, 47)), movs: [], fin: null}; cuentas.push(q); m = null; }
       else if (t === "22" && q) {
         const f = f6(l.slice(10, 16)); if (!f) continue;
         m = {f, fv: f6(l.slice(16, 22)), cod: l.slice(22, 24), cp: l.slice(24, 27), r2: l.slice(64, 80).trim(), imp: (l[27] === "1" ? -1 : 1) * eur(l.slice(28, 42)), ref: [l.slice(52, 64), l.slice(64, 80)].map((x) => x.trim()).filter((x) => x && !/^0+$/.test(x)).join(" "), partes: []};
@@ -75,7 +75,7 @@
       else if (t === "33" && q) { q.fin = (l[58] === "1" ? -1 : 1) * eur(l.slice(59, 73)); q.nDebe = +l.slice(20, 25); q.nHaber = +l.slice(39, 44); m = null; }
     }
     for (const c of cuentas) {
-      for (const x of c.movs) { Object.assign(x, interpreta(x)); if (x.c === "Movimiento" && x.ref) x.c = x.ref; delete x.partes; x.imp = r2(x.imp); x.cta = c.cta; x.src = "n43"; }
+      for (const x of c.movs) { if (c.ent !== "2100") x.cp = ""; /* el concepto propio es de cada banco: esos códigos solo valen en CaixaBank */ Object.assign(x, interpreta(x)); if (x.c === "Movimiento" && x.ref) x.c = x.ref; delete x.partes; x.imp = r2(x.imp); x.cta = c.cta; x.src = "n43"; }
       c.movs = c.movs.filter((x) => x.imp);
       c.suma = r2(c.ini + c.movs.reduce((s, x) => s + x.imp, 0));
       c.cuadra = c.fin == null ? null : Math.abs(c.suma - c.fin) < 0.005;
@@ -83,7 +83,7 @@
     return cuentas;
   }
 
-  // Los conceptos llegan en trozos de 38 letras (igual en el Cuaderno 43 y en el Excel de CaixaBank). De ahí salen el comercio,
+  // Los conceptos llegan en trozos de 38 letras en el Cuaderno 43. De ahí salen el comercio,
   // la fecha real de la compra, si es un Bizum y con quién, y si el dinero va a otra cuenta propia
   const persona = (t) => t.toLowerCase().replace(/[;\s]+/g, " ").trim().replace(/(^|\s)(\S)/g, (_, a, b) => a + b.toUpperCase());
   function interpreta(m) {
@@ -101,18 +101,32 @@
     if (/^nomina$|^sueldo\/salar/i.test(t.find((x) => /sueldo|nomina/i.test(x)) || "") || m.cp === "041") { o.nom = 1; c = ["NOMINA", c[0]]; }
     c = [...new Set(c)]; return {...o, c: c.filter(Boolean).join(" · ").slice(0, 160) || "Movimiento"};
   }
-  // Excel de CaixaBank «con conceptos»: columnas separadas de ingreso y gasto, saldo y diez conceptos complementarios
-  function leerCaixa(filas) {
-    const i = filas.slice(0, 15).findIndex((f) => { const h = f.map(clave); return h.includes("concepto comun") && h.includes("concepto complementario 1"); }); if (i < 0) return null;
-    const h = filas[i].map(clave), k = (n) => h.indexOf(n), iC = h.map((x, j) => /^concepto complementario \d+$/.test(x) ? j : -1).filter((j) => j >= 0), movs = []; let malas = 0;
-    const iG = [k("ingreso"), k("gasto"), h.indexOf("saldo"), h.lastIndexOf("saldo")], n = (v) => { const x = numero(v); return isFinite(x) ? Math.abs(x) : 0; };
+  // Excel de BBVA («Informe BBVA»): F.Valor, Fecha, Concepto, Movimiento, Importe, Divisa, Disponible y Observaciones. Las columnas se buscan por su nombre, no por su posición.
+  // Según la operación, el comercio o la persona viene en una columna u otra: los textos que solo dicen el tipo («Pago con tarjeta») pasan al final
+  const TIPO_BBVA = /^((pago|compra|cargo|operacion)( (con|de|en|por))?( tarjeta)?( (de )?(credito|debito))?|((abono|cargo|orden) )?((por|de) )?transferencias?( (recibida|realizada|enviada|emitida|inmediata|periodica))*|(adeudo|recibo|domiciliacion)( (a su cargo|domiciliado|de recibo))?|otros)$/;
+  function leerBBVA(filas) {
+    const i = filas.slice(0, 40).findIndex((f) => { const h = f.map(clave); return ["concepto", "movimiento", "importe", "disponible"].every((x) => h.includes(x)) && (h.includes("fecha") || h.includes("f valor")); }); if (i < 0) return null;
+    const h = filas[i].map(clave), k = (n) => h.indexOf(n), iV = k("f valor"), iF = k("fecha") >= 0 ? k("fecha") : iV, movs = []; let malas = 0;
+    const txt = (r, j) => j < 0 ? "" : String(r[j] ?? "").replace(/\b(?:[A-Z]{2})?\d[\dXx*]{9,}/g, " ").replace(/\s+/g, " ").trim(); // fuera números de tarjeta y de cuenta
     for (const r of filas.slice(i + 1)) {
-      const f = fecha(r[k("f operacion")]); if (!f) { if (r.some((x) => String(x ?? "").trim())) malas++; continue; }
-      const imp = r2(n(r[iG[0]]) - n(r[iG[1]])); if (!imp) continue;
-      const m = {f, fv: fecha(r[k("f valor")]), imp, saldo: r2(n(r[iG[2]]) - (iG[3] !== iG[2] ? n(r[iG[3]]) : 0)), cod: p2(String(r[k("concepto comun")]).trim()), cp: String(r[k("concepto propio")]).trim().padStart(3, "0"), r2: String(r[k("referencia 2")] ?? "").trim(), src: "xls", cta: String(r[k("numero de cuenta")] ?? "").replace(/\D/g, "").slice(-4), partes: iC.flatMap((j) => [String(r[j] ?? "").slice(0, 38), String(r[j] ?? "").slice(38)])};
-      Object.assign(m, interpreta(m)); delete m.partes; movs.push(m);
+      const f = fecha(r[iF]); if (!f) { if (r.some((x) => String(x ?? "").trim())) malas++; continue; }
+      const imp = numero(r[k("importe")]), s = numero(r[k("disponible")]); if (!isFinite(imp)) { malas++; continue; } if (!imp) continue;
+      const m = {f, fv: iV >= 0 ? fecha(r[iV]) : null, imp: r2(imp), saldo: isFinite(s) ? r2(s) : null, src: "xls", cta: ""};
+      movs.push(Object.assign(m, textoBBVA([txt(r, k("concepto")), txt(r, k("movimiento")), txt(r, k("observaciones"))], imp)));
     }
-    return movs.length ? {movs, malas, cuadra: cuadraSaldos(movs), cta: movs[0].cta, fin: (movs[0].f >= movs.at(-1).f ? movs[0] : movs.at(-1)).saldo, hasta: movs.reduce((a, m) => m.f > a ? m.f : a, ""), suma: null} : null;
+    if (!movs.length) return null; const u = movs[0].f >= movs.at(-1).f ? movs[0] : movs.at(-1);
+    return {bbva: 1, movs, malas, cuadra: cuadraSaldos(movs), fin: u.saldo, hasta: movs.reduce((a, m) => m.f > a ? m.f : a, ""), suma: null};
+  }
+  function textoBBVA([con, mov, obs], imp) {
+    const o = {}, todo = clave([con, mov, obs].join(" ")), tipo = (x) => TIPO_BBVA.test(clave(x));
+    if (/(^| )bizum( |$)/.test(todo) && !/compra con bizum/.test(todo)) {
+      const l = [con, mov, obs].filter(Boolean), re = /(?:enviado a|recibido de|bizum (?:de|a)|^(?:de|a))\s*:?\s+(.+)$/i, q = l.find((x) => re.test(x)), notas = l.filter((x) => x !== q).map((x) => x.replace(/\b(bizum|enviad[oa]|recibid[oa]|realizad[oa]|transferencia|sin concepto)\b\s*[:.]?/gi, " ").replace(/\s+/g, " ").trim()).filter((x) => clave(x));
+      o.bz = 1; if (q) o.quien = persona(q.match(re)[1]);
+      return {...o, c: [`BIZUM ${o.quien ? `${imp > 0 ? "DE" : "A"} ${o.quien}` : imp > 0 ? "RECIBIDO" : "ENVIADO"}`, ...new Set(notas)].join(" · ").slice(0, 160)};
+    }
+    if (/(^| )tarjeta( |$)/.test(todo) && !/cajero|reintegro|retirada|disposicion|liquidacion|cuota|comision/.test(todo)) o.tj = 1;
+    const l = [con, mov, o.tj && con && !tipo(con) ? "" : obs].filter((x) => clave(x)), claves = l.map(clave), sin = l.filter((x, j) => claves.indexOf(claves[j]) === j); // en una compra, Observaciones repite el comercio con la dirección
+    return {...o, c: [...sin.filter((x) => !tipo(x)), ...sin.filter(tipo)].join(" · ").slice(0, 160) || "Movimiento"};
   }
 
   // ---------- Excel y CSV ----------
@@ -132,13 +146,13 @@
     return filas.filter((f) => f.some(Boolean));
   }
   function leerFilas(filas) {
-    const cx = leerCaixa(filas); if (cx) return cx;
+    const bb = leerBBVA(filas); if (bb) return bb;
     for (let i = 0; i < Math.min(filas.length, 40); i++) {
       const h = filas[i].map(clave), b = (re) => h.findIndex((x) => re.test(x));
       const iV = b(/^(fecha|f|data) valor$|^value date$/);
       let iF = h.findIndex((x, j) => j !== iV && /^(fecha|f operacion|data|date|booking date)( |$)/.test(x)); if (iF < 0) iF = iV;
       let iI = b(/^(importe|cantidad|amount|import)( |$)/); const iD = b(/^(cargo|debe|gasto)s?( |$)/), iH = b(/^(abono|haber|ingreso)s?( |$)/);
-      const iS = b(/^(saldo|balance)/);
+      const iS = b(/^(saldo|balance|disponible)/);
       const iC = b(/^(movimiento|concepto|descripcion|detalle|operacion|description|partner name)( |$)/), iX = h.findIndex((x, j) => j !== iC && /^(mas datos|concepto|observaciones|beneficiario|comentario|referencia|movimiento)( |$)/.test(x));
       if (iF < 0 || iC < 0 || (iI < 0 && (iD < 0 || iH < 0))) continue;
       const movs = []; let malas = 0;
@@ -149,7 +163,7 @@
         const s = iS >= 0 ? numero(r[iS]) : NaN;
         movs.push({f, fv: iV >= 0 ? fecha(r[iV]) : null, imp: r2(imp), c: [r[iC], iX >= 0 ? r[iX] : ""].map((x) => String(x ?? "").trim()).filter(Boolean).join(" · ").replace(/\s+/g, " ") || "Movimiento", saldo: isFinite(s) ? r2(s) : null, src: "xls", cta: ""});
       }
-      if (movs.length) return {movs, malas, cuadra: cuadraSaldos(movs)};
+      if (movs.length) { const u = movs[0].f >= movs.at(-1).f ? movs[0] : movs.at(-1); return {movs, malas, cuadra: cuadraSaldos(movs), fin: u.saldo, hasta: movs.reduce((a, m) => m.f > a ? m.f : a, ""), suma: null}; }
     }
     return null;
   }
@@ -236,9 +250,11 @@
 
   // ---------- importar: descarta repetidos y casa con los apuntes hechos a mano ----------
   // lotes = [[movs del fichero 1], [movs del fichero 2]…]; existentes = lista de movimientos guardados
+  // cu: cuenta del movimiento; sin él es la principal. Cada cuenta se compara solo consigo misma
+  const cuentaDe = (m) => m.cu || "principal", otraCu = (m) => cuentaDe(m) === "principal" ? "" : "|" + m.cu;
   function preparar(lotes, existentes, op) {
     const rota = (m) => m.o === "b" && /^\d\d · \d{3}$/.test(m.c || ""), tirar = existentes.filter((m) => rota(m) && !m.del), banco = existentes.filter((m) => m.o === "b" && !rota(m)), nuevos = []; let repes = 0; // una versión anterior leía mal este Excel
-    const kE = (m) => `${m.f}|${m.imp}|${clave(m.c)}|${m.cta || ""}`, kS = (m) => `${m.f}|${m.imp}`;
+    const kE = (m) => `${m.f}|${m.imp}|${clave(m.c)}|${m.cta || ""}${otraCu(m)}`, kS = (m) => `${m.f}|${m.imp}${otraCu(m)}`;
     for (const lote of lotes) {
       const src = lote[0]?.src, previos = [...banco, ...nuevos];
       const ex = new Map(), otra = new Map(), n = new Map();
@@ -248,21 +264,35 @@
         if (i <= (ex.get(k) || 0)) { repes++; continue; }
         if (otra.get(kS(m)) > 0) { otra.set(kS(m), otra.get(kS(m)) - 1); repes++; continue; } // mismo día e importe, ya leído de otro formato
         const x = {id: "b" + huella(k + "|" + i), o: "b", f: m.f, imp: m.imp, c: m.c.slice(0, 160), src: m.src, cta: m.cta || ""};
+        if (otraCu(m)) x.cu = m.cu;
         const cl = clasificar(m, op.reglas); x.cat = cl.cat; x.com = cl.com; if (cl.duda) x.duda = 1; if (cl.inv) x.inv = cl.inv;
         ponFechaCompra(Object.assign(x, {fv: m.fv, cod: m.cod, fr: m.fr, tj: m.tj}), op.retraso); for (const z of ["fv", "cod", "fr", "tj"]) delete x[z];
         if (m.bz) { x.bz = 1; x.quien = m.quien; } else if (m.src === "xls" || m.cp) x.bz = 0;
         nuevos.push(x);
       }
     }
-    return {nuevos, repes, tirar, casados: casar(nuevos, existentes)};
+    const casados = casar(nuevos, existentes); return {nuevos, repes, tirar, casados, traspasos: traspasos(nuevos, banco)};
   }
+  // Traspasos entre cuentas propias: sale de una y entra lo mismo en otra, con tres días de margen. Si los dos textos hablan de una transferencia es seguro; si solo uno, se pregunta
+  function traspasos(nuevos, banco) {
+    const dice = (m) => m.cat === "Traspaso propio" || /(^| )(transferencias?|transf|traspasos?|recarga|top up|deposito|envio|ingreso)( |$)/.test(clave(m.c));
+    const vale = (m) => !m.del && !m.tr && !m.ap && !m.un && !m.per && !esBizum(m) && !esCompra(m) && ["Otros", "Otros ingresos", "Traspaso propio"].includes(m.cat) && !/(^| )(nomina|recibo|adeudo|cajero|reintegro|retirada)( |$)/.test(clave(m.c));
+    const nv = new Set(nuevos.map((m) => m.id)), l = [...nuevos, ...banco].filter(vale), pos = [];
+    for (const s of l) if (s.imp < 0) for (const e of l) if (e.imp > 0 && Math.abs(s.imp + e.imp) < 0.005 && cuentaDe(s) !== cuentaDe(e) && (nv.has(s.id) || nv.has(e.id))) {
+      const d = Math.abs(dn(e.f) - dn(s.f)), n = +dice(s) + +dice(e); if (d <= 3 && n) pos.push({s, e, seguro: n === 2, p: d + (n === 2 ? 0 : 10)});
+    }
+    const ya = new Set(), out = []; for (const x of pos.sort((a, b) => a.p - b.p || a.s.f.localeCompare(b.s.f))) if (!ya.has(x.s.id) && !ya.has(x.e.id)) { ya.add(x.s.id); ya.add(x.e.id); out.push(x); }
+    return out.sort((a, b) => b.s.f.localeCompare(a.s.f));
+  }
+  // Saldo de hoy: el último que se conoce más lo que se ha movido después
+  function saldoCuenta(v, cu, s, hoy) { return !s || s.imp == null ? null : r2(s.imp + v.filter((m) => cuentaDe(m) === cu && m.pago !== "efectivo" && !m.org && (m.f || m.fc) > s.f && (m.f || m.fc) <= hoy).reduce((a, m) => a + m.imp, 0)); }
   // Un apunte a mano y un cargo del banco son lo mismo si coinciden en importe y el banco lo cobra entre 1 día antes y 9 después
   function casar(nuevos, existentes) {
     const libres = existentes.filter((m) => m.o === "m" && !m.abs && !m.del && m.pago !== "efectivo" && !m.org), pares = [];
     for (const b of [...nuevos].sort((x, y) => x.f.localeCompare(y.f))) {
       let mejor = null, dm = 99;
       for (const m of libres) if (!m._u && Math.abs(m.imp - b.imp) < 0.005) {
-        const d = dn(b.f) - dn(m.fc); if (d < -1 || d > 9) continue;
+        const d = dn(b.f) - dn(m.fc); if (d < -1 || d > 9) continue; if (m.cu && cuentaDe(m) !== cuentaDe(b)) continue;
         if ((m.pago === "bizum") !== esBizum(b) && (m.pago === "bizum" || esBizum(b))) continue;
         const p = Math.abs(d - (esBizum(b) ? 0 : 2)) - (clave(b.c).includes(clave(m.com).split(" ")[0] || "¬") ? 3 : 0);
         if (p < dm) { dm = p; mejor = m; }
@@ -566,5 +596,5 @@
     for (const [k, m] of v) { if (!k || (reglas && reglas[k]) || /(^| )(transferencia|transf|traspaso|cajero|reintegro)( |$)/.test(clave(m.c))) continue; const c = clasificar({c: m.c, imp: m.imp}, null); if (c.duda || c.cat !== m.cat || c.com !== m.com) o[k] = {cat: m.cat, com: m.com}; }
     return o;
   }
-  return {CLAVES, esIng, esCatGasto, catDe, ordenCats, reparto, interpreta, leerCaixa, puntuales, primerMes, alias, isin, codigo, r8, PLATS, plataforma, idSaldo, destino, GASTO, COBRO, NEUTRO, CATS, clave, claveCom, r2, dn, nd, masDias, masMeses, mesMas, diasMes, fecha, numero, huella, esN43, leerN43, filasCSV, leerFilas, comercio, porRegla, clasificar, esBizum, esCompra, ponFechaCompra, preparar, casar, vista, resumen, fijos, proximos, calderilla, candidatos, propuesta, plan, acumulado, proponer, historico, producto, cartera, serieCartera, hojas, invertido, reglasDe, sinCategoria, esGasto, esNeutro};
+  return {cuentaDe, traspasos, saldoCuenta, CLAVES, esIng, esCatGasto, catDe, ordenCats, reparto, interpreta, leerBBVA, puntuales, primerMes, alias, isin, codigo, r8, PLATS, plataforma, idSaldo, destino, GASTO, COBRO, NEUTRO, CATS, clave, claveCom, r2, dn, nd, masDias, masMeses, mesMas, diasMes, fecha, numero, huella, esN43, leerN43, filasCSV, leerFilas, comercio, porRegla, clasificar, esBizum, esCompra, ponFechaCompra, preparar, casar, vista, resumen, fijos, proximos, calderilla, candidatos, propuesta, plan, acumulado, proponer, historico, producto, cartera, serieCartera, hojas, invertido, reglasDe, sinCategoria, esGasto, esNeutro};
 });

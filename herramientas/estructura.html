@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Estructura de un JSON</title>
+<style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:760px;margin:0 auto;padding:24px 16px}textarea{width:100%;height:55vh;font:14px/1.5 ui-monospace,Consolas,monospace;box-sizing:border-box}input,button{font:inherit;margin:8px 0}button{padding:8px 16px}</style></head>
+<body><h1>Estructura de un JSON</h1>
+<p>Lee el archivo en este dispositivo y muestra cómo está organizado, sin importes, fechas ni textos. Esta página tiene bloqueado conectarse a internet.</p>
+<input type="file" id="f" aria-label="Archivo JSON"><p id="e" role="status"></p>
+<textarea id="o" spellcheck="false" aria-label="Estructura" placeholder="Aquí saldrá la estructura"></textarea>
+<p>Revísala antes de copiarla. Los nombres de los campos sí se ven: si alguno es un dato tuyo, bórralo aquí mismo.</p><button id="c">Copiar</button>
+<script>
+const $ = (i) => document.getElementById(i), MAX = 60;
+const tipoT = (s) => !s ? "texto vacío" : /^\d{4}-\d\d-\d\d$/.test(s) ? "fecha AAAA-MM-DD" : /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d/.test(s) ? "fecha y hora AAAA-MM-DD hh:mm" : /^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}/.test(s) ? "fecha con día, mes y año en números" : /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(s) ? "identificador" : /^-?\d+$/.test(s) ? "número entero en texto" : /^-?\d[\d.]*,\d+$/.test(s) ? "número en texto con coma" : /^-?\d[\d,]*\.\d+$/.test(s) ? "número en texto con punto" : /^#[0-9a-f]{6,8}$/i.test(s) ? "color" : /^\s*[[{]/.test(s) ? "texto que parece JSON" : "texto";
+const tipoN = (n) => { const a = Math.abs(n); return (Number.isInteger(n) ? a > 1e12 && a < 1e13 ? "fecha en milisegundos" : a > 1e9 && a < 1e10 ? "fecha en segundos" : "número entero" : "número con decimales") + (n < 0 ? " negativo" : ""); };
+// Una clave rara (con espacios, tildes, números largos) puede ser el nombre de una cuenta: no se enseña
+const limpia = (k) => /^[A-Za-z_$][A-Za-z_$-]{0,39}\d{0,2}$/.test(k);
+const nodo = () => ({n: 0, t: new Map(), v: new Set(), k: null, l: null, larg: 0});
+function mete(x, o) {
+  o.n++; const pon = (t) => o.t.set(t, (o.t.get(t) || 0) + 1);
+  if (x === null) pon("nulo"); else if (typeof x === "boolean") pon("sí/no"); else if (typeof x === "number") { pon(tipoN(x)); if (o.v.size < MAX) o.v.add(x); } else if (typeof x === "string") { pon(tipoT(x)); if (o.v.size < MAX) o.v.add(x); }
+  else if (Array.isArray(x)) { pon("lista"); o.larg = Math.max(o.larg, x.length); o.l ||= nodo(); for (const y of x) mete(y, o.l); }
+  else { pon("objeto"); o.k ||= new Map(); const ks = Object.keys(x), mil = ks.length > MAX; for (const k of ks) { const c = mil || !limpia(k) ? "(claves ocultas)" : k; if (!o.k.has(c)) o.k.set(c, nodo()); mete(x[k], o.k.get(c)); } }
+}
+function pinta(o, nom, s, padre) {
+  const falta = padre && nom !== "(claves ocultas)" && o.n < padre ? `, a veces falta` : "", dist = o.v.size && o.n > 1 ? `, ${o.v.size >= MAX ? "muchos" : o.v.size} valores distintos` : "";
+  let r = `${"  ".repeat(s)}${nom}: ${[...o.t.keys()].join(" o ")}${o.l ? ` de hasta ${o.larg} elementos` : ""}${dist}${falta}\n`;
+  if (o.k) for (const [k, c] of o.k) r += pinta(c, k, s + 1, o.t.get("objeto")); if (o.l?.n) r += pinta(o.l, "cada elemento", s + 1, 0); return r;
+}
+$("f").onchange = async (e) => { const f = e.target.files[0]; $("o").value = ""; if (!f) return; let j; try { j = JSON.parse((await f.text()).replace(/^\ufeff/, "")); } catch { $("e").textContent = "Este archivo no es un JSON que se pueda leer. Puede estar comprimido o cifrado."; return; } const r = nodo(); mete(j, r); $("o").value = pinta(r, "archivo", 0, 0); $("e").textContent = "Listo. Revisa el resultado antes de copiarlo."; };
+$("c").onclick = async () => { try { await navigator.clipboard.writeText($("o").value); } catch { $("o").select(); document.execCommand("copy"); } $("e").textContent = "Copiado."; };
+</script></body></html>
