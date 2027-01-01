@@ -11,14 +11,16 @@ Basada en [gastos, de sergiocustodiom](https://github.com/sergiocustodiom/gastos
 ## Meter los movimientos de BBVA
 Descarga los movimientos de tu cuenta en Excel y, en la app, pulsa **Subir fichero**. También puedes compartir el Excel desde otra app y elegir **Dinerico**. Si subes dos veces los mismos días, los repetidos se descartan.
 
+La app reconoce el Excel de la cuenta, el de la tarjeta prepago y el histórico de «Gestor de gastos». Lo mejor es subirlos juntos: las recargas de la tarjeta no cuentan, y lo que está en el histórico y en el banco se guarda una sola vez, con la categoría del histórico.
+
 ## Varias cuentas
-En **Más → Cuentas** están los saldos. Al subir un fichero se elige de qué cuenta es; si hay varias, la app busca los traspasos entre ellas para que no cuenten como gasto ni como ingreso.
+En **Más → Cuentas** están los saldos. Se pueden subir varios ficheros a la vez y elegir de qué cuenta es cada uno. La app busca los traspasos entre ellas y las recargas de tarjetas prepago: no cuentan como gasto ni como ingreso y no salen en la lista de Gastos.
 
 ## Copias de seguridad
 Se pueden guardar con contraseña. Si se olvida, esa copia no se puede recuperar.
 
-## Estructura de un JSON
-`herramientas/estructura.html` se abre en el navegador del ordenador y muestra cómo está organizado un JSON sin enseñar su contenido. No hace falta para usar la app.
+## Estructura de un fichero
+`herramientas/estructura.html` se abre en el navegador del ordenador y muestra cómo está organizado un Excel, CSV o JSON sin enseñar su contenido. Necesita `xlsx.js` en la carpeta de al lado. No hace falta para usar la app.
 
 ## Al cambiar el código
 Cambia `VER` en `sw.js` y en `app.js` (el mismo valor en los dos). Sin eso, el móvil sigue usando la versión anterior.

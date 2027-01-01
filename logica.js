@@ -105,8 +105,8 @@
   // Según la operación, el comercio o la persona viene en una columna u otra: los textos que solo dicen el tipo («Pago con tarjeta») pasan al final
   const TIPO_BBVA = /^((pago|compra|cargo|operacion)( (con|de|en|por))?( tarjeta)?( (de )?(credito|debito))?|((abono|cargo|orden) )?((por|de) )?transferencias?( (recibida|realizada|enviada|emitida|inmediata|periodica))*|(adeudo|recibo|domiciliacion)( (a su cargo|domiciliado|de recibo))?|otros)$/;
   function leerBBVA(filas) {
-    const i = filas.slice(0, 40).findIndex((f) => { const h = f.map(clave); return ["concepto", "movimiento", "importe", "disponible"].every((x) => h.includes(x)) && (h.includes("fecha") || h.includes("f valor")); }); if (i < 0) return null;
-    const h = filas[i].map(clave), k = (n) => h.indexOf(n), iV = k("f valor"), iF = k("fecha") >= 0 ? k("fecha") : iV, movs = []; let malas = 0;
+    const i = filas.slice(0, 40).findIndex((f) => { const h = f.map(clave); return ["concepto", "movimiento", "importe", "disponible"].every((x) => h.includes(x)) && (h.includes("fecha") || h.includes("f valor") || h.includes("fecha valor")); }); if (i < 0) return null;
+    const h = filas[i].map(clave), k = (n) => h.indexOf(n), iV = Math.max(k("f valor"), k("fecha valor")), iF = k("fecha") >= 0 ? k("fecha") : iV, movs = []; let malas = 0;
     const txt = (r, j) => j < 0 ? "" : String(r[j] ?? "").replace(/\b(?:[A-Z]{2})?\d[\dXx*]{9,}/g, " ").replace(/\s+/g, " ").trim(); // fuera números de tarjeta y de cuenta
     for (const r of filas.slice(i + 1)) {
       const f = fecha(r[iF]); if (!f) { if (r.some((x) => String(x ?? "").trim())) malas++; continue; }
@@ -117,6 +117,37 @@
     if (!movs.length) return null; const u = movs[0].f >= movs.at(-1).f ? movs[0] : movs.at(-1);
     return {bbva: 1, movs, malas, cuadra: cuadraSaldos(movs), fin: u.saldo, hasta: movs.reduce((a, m) => m.f > a ? m.f : a, ""), suma: null};
   }
+  // Excel de la tarjeta prepago de BBVA: Fecha, Concepto, Movimiento, Importe y Divisa, sin saldo. tp: 1 = pagado con ella
+  function leerPrepago(filas) {
+    const i = filas.slice(0, 40).findIndex((f) => { const h = f.map(clave); return ["fecha", "concepto", "movimiento", "importe", "divisa"].every((x) => h.includes(x)) && !h.some((x) => /^(disponible|saldo|categoria)/.test(x)); }); if (i < 0) return null;
+    const h = filas[i].map(clave), k = (n) => h.indexOf(n), movs = []; let malas = 0;
+    const txt = (x) => String(x ?? "").replace(/\b(?:[A-Z]{2})?\d[\dXx*]{9,}/g, " ").replace(/\s+/g, " ").trim();
+    for (const r of filas.slice(i + 1)) {
+      const f = fecha(r[k("fecha")]), imp = numero(r[k("importe")]); if (!f || !isFinite(imp)) { if (r.some((x) => String(x ?? "").trim())) malas++; continue; } if (!imp) continue;
+      const m = {f, fv: null, imp: r2(imp), saldo: null, src: "tarj", cta: "", tp: 1, ...textoBBVA([txt(r[k("concepto")]), txt(r[k("movimiento")]), ""], imp)}; if (!m.bz && !esRecarga(m)) m.tj = 1; movs.push(m);
+    }
+    return movs.length ? {bbva: 1, tp: 1, movs, malas, cuadra: null, fin: null, hasta: "", suma: null} : null;
+  }
+  // Histórico de la app anterior («Gestor de gastos»). Puede traer gastos e ingresos en hojas distintas y siempre en positivo: el signo sale del nombre de la hoja, del propio importe o, si no hay forma de saberlo (sg: 0), de la categoría
+  function leerHist(hojas) {
+    const hist = [], otras = []; let malas = 0;
+    for (const {n, filas} of hojas) {
+      const i = filas.slice(0, 40).findIndex((f) => { const h = f.map(clave); return h.includes("categoria") && h.includes("cuenta") && h.includes("cantidad en la divisa predeterminada") && h.some((x) => x.startsWith("fecha")); }); if (i < 0) { if (filas.length > 1) otras.push(n); continue; }
+      const h = filas[i].map(clave), k = (x) => h.indexOf(x), iF = h.findIndex((x) => x.startsWith("fecha")), t = (r, x) => k(x) < 0 ? "" : String(r[k(x)] ?? "").replace(/\s+/g, " ").trim(), eur = (x) => !x || /^(eur|€|euros?)$/i.test(x), l = [];
+      for (const r of filas.slice(i + 1)) {
+        if (!r.some((x) => String(x ?? "").trim())) continue; const f = fecha(r[iF]), v = eur(t(r, "divisa predeterminada")) ? r[k("cantidad en la divisa predeterminada")] : eur(t(r, "divisa de la cuenta")) ? r[k("cantidad en la divisa de la cuenta")] : NaN, imp = numero(v);
+        if (!f || !isFinite(imp)) { malas++; continue; } if (imp) l.push({f, hora: String(r[iF]), cat: t(r, "categoria"), cta: t(r, "cuenta"), imp: r2(imp), nota: [t(r, "comentario"), t(r, "etiquetas")].filter(Boolean).join(" · ").slice(0, 120)});
+      }
+      const neg = l.filter((x) => x.imp < 0).length, s = /gasto|expense/.test(clave(n)) ? -1 : /ingreso|income/.test(clave(n)) ? 1 : 0;
+      for (const x of l) { if (s < 0 && neg <= l.length / 2) x.imp = -x.imp; x.sg = s || (neg ? Math.sign(x.imp) : 0); hist.push(x); }
+    }
+    return hist.length ? {hist, malas, otras, movs: [], cuadra: null, fin: null} : null;
+  }
+  const HCAT = [["Comida a domicilio", "domicilio|delivery"], ["Restaurantes", "restaurantes?|restauracion|cafes?|cafeterias?|bar|bares|cenas?|copas|comer fuera"], ["Supermercado", "supermercados?|comestibles|alimentacion|alimentos|comida|despensa"], ["Transporte", "transportes?|coche|gasolina|combustible|taxi|autobus|metro|parking|moto|vehiculos?"], ["Luz, agua e internet", "luz|agua|internet|facturas?|telefono|movil|suministros"], ["Casa", "casa|hogar|alquiler|hipoteca|vivienda"], ["Suscripciones", "suscripcion(es)?"], ["Salud y deporte", "salud|deportes?|gimnasio|gym|farmacia|medico|belleza|peluqueria"], ["Ocio y viajes", "ocio|viajes?|entretenimiento|vacaciones|fiestas?|salidas"], ["Seguros", "seguros?"], ["Estudios", "estudios|educacion|formacion|libros?"], ["Banco e impuestos", "banco|impuestos?|comision(es)?"], ["Compras", "compras?|ropa|regalos?|tecnologia|electronica"], ["Inversión", "inversion(es)?|ahorros?"]].map(([c, r]) => [c, new RegExp(`(^| )(${r})( |$)`)]);
+  function catHist(nom, sg) {
+    const k = clave(nom), nomi = /(^| )(nominas?|salarios?|sueldos?)( |$)/.test(k); if (sg > 0 || (!sg && (nomi || /(^| )(ingresos?|intereses|paga|dividendos)( |$)/.test(k)))) return nomi ? "Nómina" : /bizum/.test(k) ? "Cobros por Bizum" : "Otros ingresos";
+    const r = HCAT.find(([, re]) => re.test(k)); return r ? r[0] : porRegla(nom) || "Otros";
+  }
   function textoBBVA([con, mov, obs], imp) {
     const o = {}, todo = clave([con, mov, obs].join(" ")), tipo = (x) => TIPO_BBVA.test(clave(x));
     if (/(^| )bizum( |$)/.test(todo) && !/compra con bizum/.test(todo)) {
@@ -124,7 +155,7 @@
       o.bz = 1; if (q) o.quien = persona(q.match(re)[1]);
       return {...o, c: [`BIZUM ${o.quien ? `${imp > 0 ? "DE" : "A"} ${o.quien}` : imp > 0 ? "RECIBIDO" : "ENVIADO"}`, ...new Set(notas)].join(" · ").slice(0, 160)};
     }
-    if (/(^| )tarjeta( |$)/.test(todo) && !/cajero|reintegro|retirada|disposicion|liquidacion|cuota|comision/.test(todo)) o.tj = 1;
+    if (/(^| )tarjeta( |$)/.test(todo) && !/cajero|reintegro|retirada|disposicion|liquidacion|cuota|comision/.test(todo) && !esRecarga({c: todo})) o.tj = 1;
     const l = [con, mov, o.tj && con && !tipo(con) ? "" : obs].filter((x) => clave(x)), claves = l.map(clave), sin = l.filter((x, j) => claves.indexOf(claves[j]) === j); // en una compra, Observaciones repite el comercio con la dirección
     return {...o, c: [...sin.filter((x) => !tipo(x)), ...sin.filter(tipo)].join(" · ").slice(0, 160) || "Movimiento"};
   }
@@ -146,7 +177,7 @@
     return filas.filter((f) => f.some(Boolean));
   }
   function leerFilas(filas) {
-    const bb = leerBBVA(filas); if (bb) return bb;
+    const bb = leerBBVA(filas) || leerPrepago(filas); if (bb) return bb;
     for (let i = 0; i < Math.min(filas.length, 40); i++) {
       const h = filas[i].map(clave), b = (re) => h.findIndex((x) => re.test(x));
       const iV = b(/^(fecha|f|data) valor$|^value date$/);
@@ -161,7 +192,7 @@
         const imp = iI >= 0 ? numero(r[iI]) : (numero(r[iH]) || 0) - Math.abs(numero(r[iD]) || 0);
         if (!isFinite(imp)) { malas++; continue; } if (!imp) continue;
         const s = iS >= 0 ? numero(r[iS]) : NaN;
-        movs.push({f, fv: iV >= 0 ? fecha(r[iV]) : null, imp: r2(imp), c: [r[iC], iX >= 0 ? r[iX] : ""].map((x) => String(x ?? "").trim()).filter(Boolean).join(" · ").replace(/\s+/g, " ") || "Movimiento", saldo: isFinite(s) ? r2(s) : null, src: "xls", cta: ""});
+        movs.push({f, fv: iV >= 0 ? fecha(r[iV]) : null, imp: r2(imp), c: [r[iC], iX >= 0 ? r[iX] : ""].map((x) => String(x ?? "").trim()).filter(Boolean).join(" · ").replace(/\s+/g, " ") || "Movimiento", saldo: isFinite(s) ? r2(s) : null, src: "otro", cta: ""});
       }
       if (movs.length) { const u = movs[0].f >= movs.at(-1).f ? movs[0] : movs.at(-1); return {movs, malas, cuadra: cuadraSaldos(movs), fin: u.saldo, hasta: movs.reduce((a, m) => m.f > a ? m.f : a, ""), suma: null}; }
     }
@@ -251,7 +282,7 @@
   // ---------- importar: descarta repetidos y casa con los apuntes hechos a mano ----------
   // lotes = [[movs del fichero 1], [movs del fichero 2]…]; existentes = lista de movimientos guardados
   // cu: cuenta del movimiento; sin él es la principal. Cada cuenta se compara solo consigo misma
-  const cuentaDe = (m) => m.cu || "principal", otraCu = (m) => cuentaDe(m) === "principal" ? "" : "|" + m.cu;
+  const cuentaDe = (m) => m.cu || "principal", otraCu = (m) => (cuentaDe(m) === "principal" ? "" : "|" + m.cu) + (m.tp ? "|tp" : ""); // lo de la tarjeta prepago tampoco se compara con lo de la cuenta
   function preparar(lotes, existentes, op) {
     const rota = (m) => m.o === "b" && /^\d\d · \d{3}$/.test(m.c || ""), tirar = existentes.filter((m) => rota(m) && !m.del), banco = existentes.filter((m) => m.o === "b" && !rota(m)), nuevos = []; let repes = 0; // una versión anterior leía mal este Excel
     const kE = (m) => `${m.f}|${m.imp}|${clave(m.c)}|${m.cta || ""}${otraCu(m)}`, kS = (m) => `${m.f}|${m.imp}${otraCu(m)}`;
@@ -264,31 +295,64 @@
         if (i <= (ex.get(k) || 0)) { repes++; continue; }
         if (otra.get(kS(m)) > 0) { otra.set(kS(m), otra.get(kS(m)) - 1); repes++; continue; } // mismo día e importe, ya leído de otro formato
         const x = {id: "b" + huella(k + "|" + i), o: "b", f: m.f, imp: m.imp, c: m.c.slice(0, 160), src: m.src, cta: m.cta || ""};
-        if (otraCu(m)) x.cu = m.cu;
-        const cl = clasificar(m, op.reglas); x.cat = cl.cat; x.com = cl.com; if (cl.duda) x.duda = 1; if (cl.inv) x.inv = cl.inv;
+        if (cuentaDe(m) !== "principal") x.cu = m.cu; if (m.tp) x.tp = 1;
+        const rc = !(op.reglas || {})[claveCom(m.c)] && recargaSola(m), cl = rc ? {cat: "Traspaso propio", com: "Recarga de la tarjeta prepago"} : clasificar(m, op.reglas); if (rc) x.rc = 1; x.cat = cl.cat; x.com = cl.com; if (cl.duda) x.duda = 1; if (cl.inv) x.inv = cl.inv;
         ponFechaCompra(Object.assign(x, {fv: m.fv, cod: m.cod, fr: m.fr, tj: m.tj}), op.retraso); for (const z of ["fv", "cod", "fr", "tj"]) delete x[z];
         if (m.bz) { x.bz = 1; x.quien = m.quien; } else if (m.src === "xls" || m.cp) x.bz = 0;
         nuevos.push(x);
       }
     }
-    const casados = casar(nuevos, existentes); return {nuevos, repes, tirar, casados, traspasos: traspasos(nuevos, banco)};
+    const casados = casar(nuevos, existentes), tr = traspasos(nuevos, banco);
+    return {nuevos, repes, tirar, casados, traspasos: tr, ...cruzaHist(op.hist || [], nuevos, banco, existentes, new Set(tr.filter((t) => t.seguro).flatMap((t) => [t.s.id, t.e.id])))};
+  }
+  // Una recarga se reconoce aunque falte el otro fichero: en la tarjeta, por ser dinero que entra; en la cuenta, si lo dice claramente
+  const recargaSola = (m) => { const t = ` ${clave(m.c)} `; return m.tp ? !m.bz && / (recargas?|cargas?|descargas?|traspasos?|transferencias?|abono|ingreso) /.test(t) && !/ (compra|devolucion) /.test(t) : !m.bz && / (recargas?|cargas?|descargas?) /.test(t) && / (tarjetas?|prepago|monedero) /.test(t) && !/ (compra|movil|telefono|telefonica|movistar|vodafone|orange|lebara|transporte|metro|bono) /.test(t); };
+  // Cruza el histórico de la app anterior con el banco: mismo importe y fecha cercana es el mismo pago. Manda el banco y el histórico le pone categoría y nota
+  // hp: parejas [histórico, banco]; hn: los que solo están en el histórico. dud: 1 si el banco ya cubre ese día, porque entonces puede ser el mismo pago con otro importe
+  function cruzaHist(hist, nuevos, banco, existentes, fuera) {
+    const n = new Map(), ids = new Set(existentes.map((m) => m.id)), hx = new Set(banco.map((m) => m.hx).filter(Boolean)), l = []; let hrep = 0;
+    for (const m of hist) { const k = m.hk, i = (n.get(k) || 0) + 1; n.set(k, i); const id = "h" + huella(k + "|" + i); if (ids.has(id) || hx.has(id)) hrep++; else l.push({...m, id}); }
+    const nv = new Set(nuevos), libres = (b) => !b.del && !b.hx && !b.ap && !fuera.has(b.id) && b.cat !== "Traspaso propio", por = new Map(), pos = [], c = (x) => cuentaDe(x) + Math.round(x.imp * 100);
+    for (const b of [...nuevos, ...banco]) if (libres(b)) { const k = c(b); if (!por.has(k)) por.set(k, []); por.get(k).push(b); }
+    const viejos = existentes.filter((m) => m.h && !m.abs && !m.del);
+    for (const m of [...l, ...viejos]) if (m.pago !== "efectivo") for (const b of por.get(c(m)) || []) {
+      if (m.fc && !nv.has(b)) continue; const d = dn(b.f) - dn(m.fc || m.f); if (d < -2 || d > 6) continue;
+      const t = clave(b.c), dice = clave(`${m.com} ${m.nota || ""}`).split(" ").some((w) => w.length > 3 && t.includes(w)); pos.push({m, b, p: Math.abs(d) + (d < 0 ? 0.5 : 0) - (dice ? 2 : 0)});
+    }
+    const ya = new Set(), hp = []; for (const x of pos.sort((a, b) => a.p - b.p)) if (!ya.has(x.m.id) && !ya.has(x.b.id)) { ya.add(x.m.id); ya.add(x.b.id); hp.push([x.m, x.b]); }
+    const rango = (cu, tp) => { const f = [...nuevos, ...banco].filter((b) => !b.del && cuentaDe(b) === cu && !!b.tp === tp).map((b) => b.f).sort(); return f.length ? [f[0], f.at(-1)] : null; }, rs = {};
+    const cubre = (m) => { const cu = cuentaDe(m), [a, t] = rs[cu] ||= [rango(cu, false), rango(cu, true)], en = (r) => m.f >= r[0] && m.f <= r[1]; return !!a && en(a) && (!t || en(t)); };
+    return {hp, hrep, hn: l.filter((m) => !ya.has(m.id)).map((m) => ({...m, dud: m.pago !== "efectivo" && cubre(m) ? 1 : 0}))};
+  }
+  // Lo que el histórico aporta a un movimiento del banco. Si ya estaba guardado, solo se cambia la categoría cuando no tenía una clara
+  function deHist(m, b, nuevo) {
+    const p = {hx: m.id}, flojo = b.duda || ["Otros", "Bizum enviado", "Otros ingresos"].includes(b.cat), d = dn(b.f) - dn(m.fc || m.f);
+    if (m.cat !== b.cat && !NEUTRO.includes(b.cat) && (m.cat === "Otros" || m.cat === "Otros ingresos" ? false : b.imp > 0 ? flojo : nuevo || flojo)) p.cat = m.cat;
+    if (p.cat || m.cat === "Otros") p.duda = null; if ((m.notaB || m.nota) && !b.nota) p.nota = m.notaB || m.nota; if (nuevo && d > 0) { p.fc = m.fc || m.f; p.est = 0; } return p;
+  }
+  // Comercios que en el histórico tenían siempre la misma categoría: se recuerda para los próximos ficheros
+  function reglasHist(hp, reglas) {
+    const g = new Map(), o = {}; for (const [m, b] of hp) if (b.imp < 0 && !b.bz && !esBizum(b) && m.cat !== "Otros" && esGasto(m) && !/(^| )(transferencia|transf|traspaso|cajero|reintegro|retirada)( |$)/.test(clave(b.c))) { const k = claveCom(b.c); if (!g.has(k)) g.set(k, {com: b.com, s: new Set()}); g.get(k).s.add(m.cat); }
+    for (const [k, {com, s}] of g) if (k && s.size === 1 && !(reglas || {})[k]) o[k] = {cat: [...s][0], com}; return o;
   }
   // Traspasos entre cuentas propias: sale de una y entra lo mismo en otra, con tres días de margen. Si los dos textos hablan de una transferencia es seguro; si solo uno, se pregunta
+  // Recargar o vaciar la tarjeta prepago: habla de una tarjeta, pero no es una compra
+  const esRecarga = (m) => { const t = ` ${clave(m.c)} `; return / (recargas?|cargas?|descargas?|traspasos?|transferencias?|abono|ingreso|devolucion saldo) /.test(t) && / (tarjetas?|prepago|monedero) /.test(t) && !/ compra /.test(t); };
   function traspasos(nuevos, banco) {
-    const dice = (m) => m.cat === "Traspaso propio" || /(^| )(transferencias?|transf|traspasos?|recarga|top up|deposito|envio|ingreso)( |$)/.test(clave(m.c));
-    const vale = (m) => !m.del && !m.tr && !m.ap && !m.un && !m.per && !esBizum(m) && !esCompra(m) && ["Otros", "Otros ingresos", "Traspaso propio"].includes(m.cat) && !/(^| )(nomina|recibo|adeudo|cajero|reintegro|retirada)( |$)/.test(clave(m.c));
+    const dice = (m) => m.cat === "Traspaso propio" || esRecarga(m) || /(^| )(transferencias?|transf|traspasos?|recarga|top up|deposito|envio|ingreso)( |$)/.test(clave(m.c));
+    const vale = (m) => !m.del && !m.tr && !m.ap && !m.un && !m.per && !esBizum(m) && (!esCompra(m) || esRecarga(m)) && (["Otros", "Otros ingresos", "Traspaso propio"].includes(m.cat) || (m.cat === "Inversión" && !m.inv && !m.uds)) && /* si la plataforma es también una cuenta tuya, es un traspaso */ !/(^| )(nomina|recibo|adeudo|cajero|reintegro|retirada)( |$)/.test(clave(m.c));
     const nv = new Set(nuevos.map((m) => m.id)), l = [...nuevos, ...banco].filter(vale), pos = [];
-    for (const s of l) if (s.imp < 0) for (const e of l) if (e.imp > 0 && Math.abs(s.imp + e.imp) < 0.005 && cuentaDe(s) !== cuentaDe(e) && (nv.has(s.id) || nv.has(e.id))) {
-      const d = Math.abs(dn(e.f) - dn(s.f)), n = +dice(s) + +dice(e); if (d <= 3 && n) pos.push({s, e, seguro: n === 2, p: d + (n === 2 ? 0 : 10)});
+    for (const s of l) if (s.imp < 0) for (const e of l) if (e.imp > 0 && Math.abs(s.imp + e.imp) < 0.005 && (cuentaDe(s) !== cuentaDe(e) || !s.tp !== !e.tp) && (nv.has(s.id) || nv.has(e.id))) {
+      const d = Math.abs(dn(e.f) - dn(s.f)), n = +dice(s) + +dice(e), tp = !s.tp !== !e.tp, si = n === 2 || (tp && n === 1); if (d <= 3 && (n || tp)) pos.push({s, e, seguro: si, p: d + (si ? 0 : 10)}); // entre la cuenta y su tarjeta basta con que lo diga uno
     }
     const ya = new Set(), out = []; for (const x of pos.sort((a, b) => a.p - b.p || a.s.f.localeCompare(b.s.f))) if (!ya.has(x.s.id) && !ya.has(x.e.id)) { ya.add(x.s.id); ya.add(x.e.id); out.push(x); }
     return out.sort((a, b) => b.s.f.localeCompare(a.s.f));
   }
-  // Saldo de hoy: el último que se conoce más lo que se ha movido después
-  function saldoCuenta(v, cu, s, hoy) { return !s || s.imp == null ? null : r2(s.imp + v.filter((m) => cuentaDe(m) === cu && m.pago !== "efectivo" && !m.org && (m.f || m.fc) > s.f && (m.f || m.fc) <= hoy).reduce((a, m) => a + m.imp, 0)); }
+  // Saldo de hoy: el último que se conoce más lo que se ha movido después. Lo pagado con la tarjeta prepago ya salió de la cuenta al recargarla
+  function saldoCuenta(v, cu, s, hoy) { return !s || s.imp == null ? null : r2(s.imp + v.filter((m) => cuentaDe(m) === cu && m.pago !== "efectivo" && !m.org && !m.tp && !m.h && (m.f || m.fc) > s.f && (m.f || m.fc) <= hoy).reduce((a, m) => a + m.imp, 0)); }
   // Un apunte a mano y un cargo del banco son lo mismo si coinciden en importe y el banco lo cobra entre 1 día antes y 9 después
   function casar(nuevos, existentes) {
-    const libres = existentes.filter((m) => m.o === "m" && !m.abs && !m.del && m.pago !== "efectivo" && !m.org), pares = [];
+    const libres = existentes.filter((m) => m.o === "m" && !m.h && !m.abs && !m.del && m.pago !== "efectivo" && !m.org), pares = [];
     for (const b of [...nuevos].sort((x, y) => x.f.localeCompare(y.f))) {
       let mejor = null, dm = 99;
       for (const m of libres) if (!m._u && Math.abs(m.imp - b.imp) < 0.005) {
@@ -445,7 +509,7 @@
   // Gasto puntual: uno solo que se lleva más de la quinta parte de la nómina (la moto, un vuelo). No cuenta para «lo normal»
   function puntuales(v, nomina, fx) { const lim = Math.max(250, (nomina || 0) * 0.2), rep = new Set((fx || []).filter((x) => x.per).map((x) => x.k)); for (const m of v) m.pt = m.imp < 0 && esGasto(m) && (m.punt === 1 || (m.punt !== 0 && -m.neto > lim && m.cat !== "Casa" && !rep.has(clave(m.com)))); return v; }
   // Primer mes entero que cubre el banco: lo comprado antes y cobrado después no hace un mes
-  function primerMes(todos) { const f = todos.filter((m) => m.o === "b" && !m.del).reduce((a, m) => !a || m.f < a ? m.f : a, ""); return !f ? "" : +f.slice(8) <= 3 ? f.slice(0, 7) : mesMas(f.slice(0, 7), 1); }
+  function primerMes(todos) { const f = todos.filter((m) => (m.o === "b" || m.h) && !m.del).map((m) => m.f || m.fc).reduce((a, f) => !a || f < a ? f : a, ""); return !f ? "" : +f.slice(8) <= 3 ? f.slice(0, 7) : mesMas(f.slice(0, 7), 1); }
   const mediana = (l) => { const a = [...l].sort((x, y) => x - y), n = a.length; return n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2; };
   // Presupuesto propuesto: el mes del medio de tu historial, sin gastos puntuales, redondeado a 5 €
   function proponer(v, meses) {
@@ -497,12 +561,12 @@
     return {id, ...p, uds: null, coste: puesto, puesto, valor, uf, lat, real: 0, gana: lat, pct: puesto > 0 ? lat / puesto * 100 : null, delDia: r2(su((m) => m.fc === t)), ps: vs.map((f) => ({f, v: p.val[f].v ?? p.val[f]})), ap};
   }
   function cartera(ps, v, t) {
-    ps = ps || {}; const vivo = (id) => ps[id] && !ps[id].del, l = Object.keys(ps).filter(vivo).map((id) => producto(ps[id], id, v, t)), sal = {}, sueltas = [];
-    for (const m of v) if (m.cat === "Inversión" && m.fc <= t) { const id = destino(m); if (id && id.startsWith("s-")) sal[id] = (sal[id] || 0) - m.imp; else if (vivo(id)) { if (m.org === "plat" && ps[id].donde) { const k = idSaldo(ps[id].donde); sal[k] = (sal[k] || 0) + m.imp; } } else if (!m.org) sueltas.push(m); }
+    ps = ps || {}; const vivo = (id) => ps[id] && !ps[id].del, l = Object.keys(ps).filter(vivo).map((id) => producto(ps[id], id, v, t)), sal = {}, ints = {}, sueltas = []; // int: intereses que ha dado el saldo de una plataforma. Cuentan como ganancia, no como dinero puesto
+    for (const m of v) if (m.cat === "Inversión" && m.fc <= t) { const id = destino(m); if (id && id.startsWith("s-")) { sal[id] = (sal[id] || 0) - m.imp; if (m.int) ints[id] = (ints[id] || 0) - m.imp; } else if (vivo(id)) { if (m.org === "plat" && ps[id].donde) { const k = idSaldo(ps[id].donde); sal[k] = (sal[k] || 0) + m.imp; } } else if (!m.org) sueltas.push(m); }
     const nombres = [...PLATS.map((x) => x[0]), ...Object.values(ps).map((p) => p && p.donde).filter(Boolean)];
-    const saldos = Object.entries(sal).map(([id, x]) => ({id, nom: nombres.find((n) => idSaldo(n) === id) || "la plataforma", valor: Math.max(0, r2(x))})).filter((x) => x.valor > 0.004);
-    const valor = r2(l.reduce((a, x) => a + x.valor, 0) + saldos.reduce((a, x) => a + x.valor, 0)), gana = r2(l.reduce((a, x) => a + x.gana, 0)), puesto = r2(valor - gana);
-    return {l: l.sort((a, b) => b.valor - a.valor), saldos, sueltas, valor, gana, puesto, pct: puesto > 0 ? gana / puesto * 100 : null, hay: l.length > 0 || saldos.length > 0};
+    const saldos = Object.entries(sal).map(([id, x]) => ({id, nom: nombres.find((n) => idSaldo(n) === id) || "la plataforma", valor: Math.max(0, r2(x)), int: r2(ints[id] || 0)})).filter((x) => x.valor > 0.004);
+    const valor = r2(l.reduce((a, x) => a + x.valor, 0) + saldos.reduce((a, x) => a + x.valor, 0)), gana = r2(l.reduce((a, x) => a + x.gana, 0) + Object.values(ints).reduce((a, x) => a + x, 0)), puesto = r2(valor - gana);
+    return {l: l.sort((a, b) => b.valor - a.valor), sal, saldos, sueltas, valor, gana, puesto, pct: puesto > 0 ? gana / puesto * 100 : null, hay: l.length > 0 || saldos.length > 0};
   }
   // En qué se ha metido dinero durante un año. Lo vendido resta, y comprar con saldo de una plataforma pasa dinero de su saldo al producto. La suma es lo que ha salido del banco
   function invertido(ps, v, a, hoy) {
@@ -564,14 +628,14 @@
         tar: [...(j ? [{t: "Invertido", color: AZUL, v: {t: 0, r: [j + 1, j + 1], c: [1, 1]}}] : []), {t: "Operaciones", color: TENUE, es: "n", v: {t: io, r: [ops.length + 1, ops.length + 1], c: [2, 2]}}, ...(cms ? [{t: "Comisiones", color: TENUE, v: {t: io, r: [ops.length + 1, ops.length + 1], c: [5, 5]}}] : [])],
         gr: [[...(mesI ? [gm] : []), ...(j > 1 ? [gp] : [])]].filter((f) => f.length),
         ta: [...(j ? [{tit: "En qué has invertido", sub: "Dinero nuevo que ha salido de tu banco", tot: 1, neg: [1], fuerte: 1, f: [["Producto", "Invertido"], ...x.l.map((p) => [p.nom, e(p.imp)]), ["Total", suma(x.tot)]]}] : []),
-          {tit: "Operaciones", tot: 1, f: [["Producto", "Fecha", "Operación", "Unidades", "Precio", "Comisión", "Total", "Plataforma", "Código", "De dónde sale"], ...ops.map((m) => { const p = pr(m), id = destino(m) || "", u = m.uds ? puOp(m) : null; return [p ? p.nom : id.startsWith("s-") ? "Saldo en la plataforma" : m.com || "Sin asignar", {f: m.fc}, m.imp > 0 ? "Venta" : m.uds ? "Compra" : "Aportación", m.uds || "", u ? {p: u} : "", m.cms ? e(m.cms) : "", e(-m.imp), p && p.donde || plataforma(m.com) || "", p && p.tick || "", m.org === "plat" ? "Saldo de la plataforma" : m.org === "previa" ? "Ya la tenía" : "Cuenta del banco"]; }),
+          {tit: "Operaciones", tot: 1, f: [["Producto", "Fecha", "Operación", "Unidades", "Precio", "Comisión", "Total", "Plataforma", "Código", "De dónde sale"], ...ops.map((m) => { const p = pr(m), id = destino(m) || "", u = m.uds ? puOp(m) : null; return [p ? p.nom : id.startsWith("s-") ? "Saldo en la plataforma" : m.com || "Sin asignar", {f: m.fc}, m.int ? "Intereses" : m.aju ? "Ajuste de saldo" : m.imp > 0 ? "Venta" : m.uds ? "Compra" : "Aportación", m.uds || "", u ? {p: u} : "", m.cms ? e(m.cms) : "", e(-m.imp), p && p.donde || plataforma(m.com) || "", p && p.tick || "", m.org === "plat" ? "Saldo de la plataforma" : m.org === "previa" ? "Ya la tenía" : "Cuenta del banco"]; }),
             ["Total", "", {tx: ops.length, fx: (r, C, d) => `COUNTA(${C(2)}${d[0]}:${C(2)}${d[1]})`}, "", "", suma(cms), suma(-ops.reduce((t, m) => t + m.imp, 0)), "", "", ""]]}]});
     }
 
     // Cartera: qué hay a final de año (o hoy) y cuánto valía al acabar cada mes
     const fin = a ? a + "-12-31" : hoy, t = fin < hoy ? fin : hoy, c = cartera(ps, vt, t), l = c.l.filter((p) => p.valor > 0.004 || p.real);
     if (l.length || c.saldos.length) {
-      const q = l.length + c.saldos.length, puesto = r2(l.reduce((s, p) => s + p.coste, 0) + c.saldos.reduce((s, x) => s + x.valor, 0)), gana = r2(l.reduce((s, p) => s + p.gana, 0)), m0 = a ? a + "-01" : [...vt.map((m) => m.k), ...Object.values(ps).flatMap((p) => p && !p.del ? [p.basef, ...Object.keys(p.val || {})].filter(Boolean).map((f) => f.slice(0, 7)) : [])].sort()[0], ev = [];
+      const q = l.length + c.saldos.length, puesto = r2(l.reduce((s, p) => s + p.coste, 0) + c.saldos.reduce((s, x) => s + x.valor - x.int, 0)), gana = r2(l.reduce((s, p) => s + p.gana, 0) + c.saldos.reduce((s, x) => s + x.int, 0)), m0 = a ? a + "-01" : [...vt.map((m) => m.k), ...Object.values(ps).flatMap((p) => p && !p.del ? [p.basef, ...Object.keys(p.val || {})].filter(Boolean).map((f) => f.slice(0, 7)) : [])].sort()[0], ev = [];
       for (let m = m0; m && m <= t.slice(0, 7); m = mesMas(m, 1)) { const f = `${m}-${String(diasMes(m)).padStart(2, "0")}`, z = cartera(ps, vt, f < t ? f : t); if (ev.length || z.valor > 0.004 || z.puesto > 0.004) ev.push([m, z.puesto, z.valor]); }
       const w = ev.length, zc = (c1) => ({t: 0, r: [1, q], c: [c1, c1]}), ze = (c1, r) => ({t: 1, r: r || [1, w], c: [c1, c1]}), vivos = [...l.map((p) => p.valor), ...c.saldos.map((x) => x.valor)], todo = vivos.every((x) => x > 0);
       const gl = {t: "Cómo ha ido, mes a mes", k: "linea", s: [{n: ze(2, [0, 0]), x: ze(0), y: ze(2), color: AZUL, area: 1}, {n: ze(1, [0, 0]), x: ze(0), y: ze(1), color: PLATA, raya: 1}]};
@@ -579,7 +643,7 @@
       o.push({n: "Cartera", color: "2FA84F", tit: "Cartera", sub: `A ${largo(t)}`, an: [190, 176, 112, 90, 96, 90, 96, 96, 96, 76],
         tar: [["Valor", 7, AZUL], ["Has puesto", 6, TENUE], ["Ganancia", 8, gana < 0 ? ROJO : VERDE], ["Rentabilidad", 9, gana < 0 ? ROJO : VERDE]].map(([x, c1, color]) => ({t: x, color, rojo: c1 > 7, es: c1 > 8 ? "pc" : "", v: {t: 0, r: [q + 1, q + 1], c: [c1, c1]}})),
         gr: [...(w > 1 ? [[gl]] : []), ...(q > 1 || w < 2 ? [[gb, ...(todo && q > 1 && q <= 6 ? [gd] : [])]] : [])],
-        ta: [{tit: "Lo que tienes", tot: 1, neg: [8, 9], fuerte: 7, f: [["Producto", "Tipo", "Plataforma", "Unidades", "Precio medio", "Precio", "Has puesto", "Valor", "Ganancia", "%"], ...l.map((p) => [p.nom, p.tipo || "", p.donde || "", p.uds || "", p.medio ? {p: p.medio} : "", p.precio ? {p: p.precio} : "", e(p.coste), e(p.valor), e(p.gana), p.pct == null ? "" : {pc: p.pct / 100}]), ...c.saldos.map((x) => [x.nom, "Saldo sin invertir", x.nom, "", "", "", e(x.valor), e(x.valor), e(0), ""]), ["Total", "", "", "", "", "", suma(puesto), suma(c.valor), suma(gana), {pc: (c.pct || 0) / 100, fx: (r, C) => `IF(${C(7)}${r}-${C(8)}${r}>0,${C(8)}${r}/(${C(7)}${r}-${C(8)}${r}),0)`}]]},
+        ta: [{tit: "Lo que tienes", tot: 1, neg: [8, 9], fuerte: 7, f: [["Producto", "Tipo", "Plataforma", "Unidades", "Precio medio", "Precio", "Has puesto", "Valor", "Ganancia", "%"], ...l.map((p) => [p.nom, p.tipo || "", p.donde || "", p.uds || "", p.medio ? {p: p.medio} : "", p.precio ? {p: p.precio} : "", e(p.coste), e(p.valor), e(p.gana), p.pct == null ? "" : {pc: p.pct / 100}]), ...c.saldos.map((x) => [x.nom, "Saldo sin invertir", x.nom, "", "", "", e(x.valor - x.int), e(x.valor), e(x.int), ""]), ["Total", "", "", "", "", "", suma(puesto), suma(c.valor), suma(gana), {pc: (c.pct || 0) / 100, fx: (r, C) => `IF(${C(7)}${r}-${C(8)}${r}>0,${C(8)}${r}/(${C(7)}${r}-${C(8)}${r}),0)`}]]},
           ...(w ? [{tit: "Al acabar cada mes", neg: [3], fuerte: 2, f: [["Mes", "Has puesto", "Valor", "Ganancia"], ...ev.map(([m, x, y]) => [mes(m), e(x), e(y), {e: r2(y - x), fx: (r, C) => `${C(2)}${r}-${C(1)}${r}`}])]}] : [])]});
     }
     return o;
@@ -596,5 +660,5 @@
     for (const [k, m] of v) { if (!k || (reglas && reglas[k]) || /(^| )(transferencia|transf|traspaso|cajero|reintegro)( |$)/.test(clave(m.c))) continue; const c = clasificar({c: m.c, imp: m.imp}, null); if (c.duda || c.cat !== m.cat || c.com !== m.com) o[k] = {cat: m.cat, com: m.com}; }
     return o;
   }
-  return {cuentaDe, traspasos, saldoCuenta, CLAVES, esIng, esCatGasto, catDe, ordenCats, reparto, interpreta, leerBBVA, puntuales, primerMes, alias, isin, codigo, r8, PLATS, plataforma, idSaldo, destino, GASTO, COBRO, NEUTRO, CATS, clave, claveCom, r2, dn, nd, masDias, masMeses, mesMas, diasMes, fecha, numero, huella, esN43, leerN43, filasCSV, leerFilas, comercio, porRegla, clasificar, esBizum, esCompra, ponFechaCompra, preparar, casar, vista, resumen, fijos, proximos, calderilla, candidatos, propuesta, plan, acumulado, proponer, historico, producto, cartera, serieCartera, hojas, invertido, reglasDe, sinCategoria, esGasto, esNeutro};
+  return {leerHist, catHist, deHist, reglasHist, cuentaDe, traspasos, saldoCuenta, CLAVES, esIng, esCatGasto, catDe, ordenCats, reparto, interpreta, leerBBVA, puntuales, primerMes, alias, isin, codigo, r8, PLATS, plataforma, idSaldo, destino, GASTO, COBRO, NEUTRO, CATS, clave, claveCom, r2, dn, nd, masDias, masMeses, mesMas, diasMes, fecha, numero, huella, esN43, leerN43, filasCSV, leerFilas, comercio, porRegla, clasificar, esBizum, esCompra, ponFechaCompra, preparar, casar, vista, resumen, fijos, proximos, calderilla, candidatos, propuesta, plan, acumulado, proponer, historico, producto, cartera, serieCartera, hojas, invertido, reglasDe, sinCategoria, esGasto, esNeutro};
 });

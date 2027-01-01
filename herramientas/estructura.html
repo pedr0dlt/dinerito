@@ -1,13 +1,14 @@
 <!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
-<title>Estructura de un JSON</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file: 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Estructura de un fichero</title>
 <style>:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:760px;margin:0 auto;padding:24px 16px}textarea{width:100%;height:55vh;font:14px/1.5 ui-monospace,Consolas,monospace;box-sizing:border-box}input,button{font:inherit;margin:8px 0}button{padding:8px 16px}</style></head>
-<body><h1>Estructura de un JSON</h1>
-<p>Lee el archivo en este dispositivo y muestra cómo está organizado, sin importes, fechas ni textos. Esta página tiene bloqueado conectarse a internet.</p>
-<input type="file" id="f" aria-label="Archivo JSON"><p id="e" role="status"></p>
+<body><h1>Estructura de un fichero</h1>
+<p>Lee Excel, CSV y JSON en este dispositivo y muestra cómo están organizados, sin importes, fechas ni textos. Puedes elegir varios a la vez. Esta página tiene bloqueado conectarse a internet.</p>
+<input type="file" id="f" multiple aria-label="Ficheros"><p id="e" role="status"></p>
 <textarea id="o" spellcheck="false" aria-label="Estructura" placeholder="Aquí saldrá la estructura"></textarea>
-<p>Revísala antes de copiarla. Los nombres de los campos sí se ven: si alguno es un dato tuyo, bórralo aquí mismo.</p><button id="c">Copiar</button>
+<p>Revísala antes de copiarla. Los títulos de las columnas y los nombres de los campos sí se ven: si alguno es un dato tuyo, bórralo aquí mismo.</p><button id="c">Copiar</button>
+<script src="../xlsx.js"></script>
 <script>
 const $ = (i) => document.getElementById(i), MAX = 60;
 const tipoT = (s) => !s ? "texto vacío" : /^\d{4}-\d\d-\d\d$/.test(s) ? "fecha AAAA-MM-DD" : /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d/.test(s) ? "fecha y hora AAAA-MM-DD hh:mm" : /^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}/.test(s) ? "fecha con día, mes y año en números" : /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(s) ? "identificador" : /^-?\d+$/.test(s) ? "número entero en texto" : /^-?\d[\d.]*,\d+$/.test(s) ? "número en texto con coma" : /^-?\d[\d,]*\.\d+$/.test(s) ? "número en texto con punto" : /^#[0-9a-f]{6,8}$/i.test(s) ? "color" : /^\s*[[{]/.test(s) ? "texto que parece JSON" : "texto";
@@ -26,6 +27,32 @@ function pinta(o, nom, s, padre) {
   let r = `${"  ".repeat(s)}${nom}: ${[...o.t.keys()].join(" o ")}${o.l ? ` de hasta ${o.larg} elementos` : ""}${dist}${falta}\n`;
   if (o.k) for (const [k, c] of o.k) r += pinta(c, k, s + 1, o.t.get("objeto")); if (o.l?.n) r += pinta(o.l, "cada elemento", s + 1, 0); return r;
 }
-$("f").onchange = async (e) => { const f = e.target.files[0]; $("o").value = ""; if (!f) return; let j; try { j = JSON.parse((await f.text()).replace(/^\ufeff/, "")); } catch { $("e").textContent = "Este archivo no es un JSON que se pueda leer. Puede estar comprimido o cifrado."; return; } const r = nodo(); mete(j, r); $("o").value = pinta(r, "archivo", 0, 0); $("e").textContent = "Listo. Revisa el resultado antes de copiarlo."; };
+// Excel: los títulos de las columnas y qué tipo de dato lleva cada una. De los textos solo se cuenta si aparecen palabras de banco de esta lista
+const PAL = ["gasto", "gastos", "ingreso", "ingresos", "transferencia", "transferencias", "traspaso", "cargo", "abono", "recarga", "carga", "descarga", "prepago", "tarjeta", "compra", "pago", "bizum", "efectivo", "cajero", "devolucion", "comision", "recibo", "adeudo", "nomina", "expense", "income", "transfer", "eur", "bbva"];
+const sinT = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""), lleno = (x) => x != null && String(x).trim() !== "";
+const TITULO = /^(f\.? ?|fecha|date|dia|hora|time|concepto|movimiento|importe|cantidad|monto|amount|valor|divisa|moneda|currency|disponible|saldo|balance|observaciones|categoria|subcategoria|category|cuenta|account|tipo|type|nota|notas|note|comentario|descripcion|description|detalle|tarjeta|titulo|title|nombre|gasto|ingreso|cargo|abono|estado|etiqueta|tags?|comercio|beneficiario|id|operacion)/;
+function libro(wb) {
+  let r = ""; wb.SheetNames.forEach((n, i) => {
+    const fs = XLSX.utils.sheet_to_json(wb.Sheets[n], {header: 1, raw: true, defval: ""}), cab = fs.slice(0, 40).map((f) => f.filter((x) => typeof x === "string" && TITULO.test(sinT(x.trim()))).length), mx = Math.max(0, ...cab), h = mx >= 2 ? cab.indexOf(mx) : -1;
+    r += `  hoja ${i + 1}: ${fs.length} filas\n`; if (h < 0) { r += `    no encuentro la fila de títulos; columnas con datos: ${Math.max(0, ...fs.map((f) => f.filter(lleno).length))}\n`; return; }
+    r += `    títulos en la fila ${h + 1}\n`; const dat = fs.slice(h + 1).filter((f) => f.some(lleno)), an = Math.max(...fs.slice(h).map((f) => f.length));
+    for (let c = 0; c < an; c++) {
+      const v = dat.map((f) => f[c]).filter(lleno), t = String(fs[h][c] ?? "").trim(); if (!v.length && !t) continue; const tp = new Map(), pal = new Map();
+      for (const x of v) { const k = typeof x === "number" ? (Number.isInteger(x) && x > 30000 && x < 80000 ? "número entero (quizá fecha de Excel)" : tipoN(x)) : typeof x === "boolean" ? "sí/no" : tipoT(String(x).trim()); tp.set(k, (tp.get(k) || 0) + 1); if (typeof x === "string") for (const p of new Set(sinT(x).split(/[^a-z]+/))) if (PAL.includes(p)) pal.set(p, (pal.get(p) || 0) + 1); }
+      r += `    columna ${c + 1} «${/\d{4,}/.test(t) ? "(título oculto)" : t.slice(0, 40)}»: ${[...tp].map(([k, q]) => `${k} (${q})`).join(", ") || "vacía"}${v.length ? `; ${new Set(v).size} distintos` : ""}${pal.size ? `; palabras: ${[...pal].sort((a, b) => b[1] - a[1]).map(([p, q]) => `${p} (${q})`).join(", ")}` : ""}\n`;
+    }
+  }); return r;
+}
+$("f").onchange = async (e) => {
+  const fs = [...e.target.files]; $("o").value = ""; if (!fs.length) return; let o = "", mal = 0; $("e").textContent = "Leyendo…";
+  for (const [i, f] of fs.entries()) {
+    o += `FICHERO ${i + 1}\n`; try {
+      const u = new Uint8Array(await f.arrayBuffer()), bin = (u[0] === 0x50 && u[1] === 0x4b) || (u[0] === 0xd0 && u[1] === 0xcf); let j, es = false;
+      if (!bin) try { j = JSON.parse(new TextDecoder().decode(u).replace(/^\ufeff/, "")); es = true; } catch {}
+      if (es) { const r = nodo(); mete(j, r); o += pinta(r, "archivo", 1, 0); } else o += libro(XLSX.read(u, {type: "array"}));
+    } catch { mal++; o += "  no se ha podido leer\n"; } o += "\n";
+  }
+  $("o").value = o.trim(); $("e").textContent = mal ? `No he podido leer ${mal} de ${fs.length}. Pueden tener contraseña o estar dañados.` : "Listo. Revisa el resultado antes de copiarlo.";
+};
 $("c").onclick = async () => { try { await navigator.clipboard.writeText($("o").value); } catch { $("o").select(); document.execCommand("copy"); } $("e").textContent = "Copiado."; };
 </script></body></html>
