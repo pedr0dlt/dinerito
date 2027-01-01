@@ -278,14 +278,6 @@
   const claveCom = (c) => clave(comercio(c)) || clave(c);
   function porRegla(t) { const k = clave(t); for (const [c, re] of REGLAS) if (re.test(k)) return c; return null; }
   // Devuelve {cat, com, duda}. duda = no hay regla: se pregunta al usuario
-  // ---------- a dónde fue una transferencia ----------
-  // dest = {concepto: {"s-…": 1, no: 1}}: a qué cuentas (o a un gasto) has dicho que van las transferencias con ese concepto. Si hay una sola se aplica; si hay varias, o no lleva concepto, se pregunta
-  const esTransf = (m) => m.imp < 0 && !m.tp && !m.tr && !m.rc && !esBizum(m) && /(^| )(transferencias?|transf|traspasos?)( |$)/.test(clave(m.c)) && !/(^| )(comision|comisiones)( |$)/.test(clave(m.c));
-  const sinConcepto = (k) => /^(transferencias?|transf|traspasos?)( (realizadas?|emitidas?|enviadas?|ordenadas?|inmediatas?|periodicas?|nacional|sepa|de|a|en|por|favor|euros|internet|online|movil|otras?|entidad|cuenta|banco))*$/.test(k);
-  function destinoDe(m, dest) {
-    if (!dest || !esTransf(m)) return null; const k = claveCom(m.c), d = Object.hasOwn(dest, k) ? dest[k] : null, l = Object.keys(d || {}).filter((i) => d[i]);
-    if (!l.some((i) => i.startsWith("s-"))) return null; return l.length > 1 || sinConcepto(k) ? {preg: 1, l} : {inv: l[0], l};
-  }
   function clasificar(m, aprendido) {
     const k = claveCom(m.c), al = alias(m.c), a = aprendido && aprendido[k], t = clave(m.c);
     if (a) return {cat: a.cat, com: a.com || comercio(m.c), duda: 0, inv: a.inv};
@@ -337,7 +329,6 @@
         const x = {id: "b" + huella(k + "|" + i), o: "b", f: m.f, imp: m.imp, c: m.c.slice(0, 160), src: m.src, cta: m.cta || ""};
         if (cuentaDe(m) !== "principal") x.cu = m.cu; if (m.tp) x.tp = 1;
         const rc = !(op.reglas || {})[claveCom(m.c)] && recargaSola(m), cl = rc ? {cat: "Traspaso propio", com: "Recarga de la tarjeta prepago"} : clasificar(m, op.reglas); if (rc) x.rc = 1; x.cat = cl.cat; x.com = cl.com; if (cl.duda) x.duda = 1; if (cl.inv) x.inv = cl.inv;
-        const de = rc ? null : destinoDe(m, op.dest); if (de) { delete x.duda; delete x.inv; if (de.inv) Object.assign(x, {cat: "Inversión", inv: de.inv}); else Object.assign(x, {cat: "Otros", preg: 1}); }
         ponFechaCompra(Object.assign(x, {fv: m.fv, cod: m.cod, fr: m.fr, tj: m.tj}), op.retraso); for (const z of ["fv", "cod", "fr", "tj"]) delete x[z];
         if (m.bz) { x.bz = 1; x.quien = m.quien; } else if (m.src === "xls" || m.cp) x.bz = 0;
         nuevos.push(x);
@@ -400,11 +391,11 @@
       let mejor = null, dm = 99;
       for (const m of libres) if (!m._u && Math.abs(m.imp - b.imp) < 0.005) {
         const d = dn(b.f) - dn(m.fc); if (d < -1 || d > 9) continue; if (m.cu && cuentaDe(m) !== cuentaDe(b)) continue;
-        if ((m.pago === "bizum") !== esBizum(b) && (m.pago === "bizum" || esBizum(b))) continue;
-        const p = Math.abs(d - (esBizum(b) ? 0 : 2)) - (clave(b.c).includes(clave(m.com).split(" ")[0] || "¬") ? 3 : 0);
+        const otro = (m.pago === "bizum") !== esBizum(b); if (otro && m.pago !== "cuenta") continue; // «cuenta»: no se ha dicho si fue Bizum o tarjeta, así que vale con cualquiera
+        const p = (otro ? 2 : 0) + Math.abs(d - (esBizum(b) ? 0 : 2)) - (clave(b.c).includes(clave(m.com).split(" ")[0] || "¬") ? 3 : 0);
         if (p < dm) { dm = p; mejor = m; }
       }
-      if (mejor) { mejor._u = 1; pares.push([mejor, b]); delete b.preg; if (mejor.cat !== "Inversión") delete b.inv; Object.assign(b, {fc: mejor.fc, est: 0, cat: mejor.cat, ap: mejor.id}, mejor.com ? {com: mejor.com} : {}, mejor.per ? {per: mejor.per} : {}, mejor.nota ? {nota: mejor.nota} : {}, mejor.un ? {un: mejor.un} : {}, mejor.inv ? {inv: mejor.inv} : {}, mejor.uds ? {uds: mejor.uds, pu: mejor.pu, cms: mejor.cms || null} : {}); delete b.duda; }
+      if (mejor) { mejor._u = 1; pares.push([mejor, b]); Object.assign(b, {fc: mejor.fc, est: 0, cat: mejor.cat, ap: mejor.id}, mejor.com ? {com: mejor.com} : {}, mejor.per ? {per: mejor.per} : {}, mejor.nota ? {nota: mejor.nota} : {}, mejor.un ? {un: mejor.un} : {}, mejor.inv ? {inv: mejor.inv} : {}, mejor.uds ? {uds: mejor.uds, pu: mejor.pu, cms: mejor.cms || null} : {}); delete b.duda; }
     }
     libres.forEach((m) => delete m._u);
     return pares;
@@ -586,6 +577,15 @@
       if (l.length) { l.forEach((m) => us.add(m.id)); out.push({b, ms: l, d}); }
     }
     return out;
+  }
+  // ---------- objetivos de ahorro ----------
+  // aj.objs = {id: {nom, obj, cada, fin, ap: {id: {f, imp}}}}: cuánto hace falta, cuánto se aparta al mes, para qué mes y lo que se ha ido poniendo
+  function objetivo(o, hoy) {
+    const k = hoy.slice(0, 7), ap = Object.entries(o.ap || {}).filter(([, x]) => x && Number.isFinite(x.imp)).map(([id, x]) => ({id, f: String(x.f || ""), imp: x.imp, ini: id === "inicio"})).sort((a, b) => b.f.localeCompare(a.f)), lleva = r2(ap.reduce((a, x) => a + x.imp, 0)), falta = Math.max(0, r2((o.obj || 0) - lleva)), ok = falta < 0.005;
+    const ya = ap.some((x) => x.f.slice(0, 7) === k && x.imp > 0 && !x.ini) ? 1 : 0, cada = o.cada > 0 ? o.cada : 0, fin = /^\d{4}-\d\d$/.test(o.fin || "") ? o.fin : ""; // si este mes ya has puesto, el siguiente pago es el mes que viene
+    const n = cada && !ok ? Math.ceil(falta / cada - 1e-9) : 0, cuando = n && n <= 600 ? mesMas(k, n - 1 + ya) : "";
+    const dif = fin ? (+fin.slice(0, 4) - +k.slice(0, 4)) * 12 + +fin.slice(5) - +k.slice(5) : 0, quedan = fin ? dif + 1 - ya : 0, pide = fin && !ok && quedan > 0 ? Math.ceil(falta / quedan * 100 - 1e-6) / 100 : 0;
+    return {ap, lleva, falta, ok, cada, fin, cuando, pide, pasado: !!fin && !ok && quedan <= 0, tarde: !!fin && !!cuando && cuando > fin};
   }
   function plan(v, k, aj, hoy, ps) {
     const r = resumen(v, k), fx = fijos(v, aj.fijos, hoy), actual = k === hoy.slice(0, 7), futuro = k > hoy.slice(0, 7), fin = `${k}-${p2(diasMes(k))}`;
@@ -787,5 +787,5 @@
     for (const [k, m] of v) { if (!k || (reglas && reglas[k]) || /(^| )(transferencia|transf|traspaso|cajero|reintegro)( |$)/.test(clave(m.c))) continue; const c = clasificar({c: m.c, imp: m.imp}, null); if (c.duda || c.cat !== m.cat || c.com !== m.com) o[k] = {cat: m.cat, com: m.com}; }
     return o;
   }
-  return {esTransf, sinConcepto, destinoDe, repartoInv, inversionMes, aportes, reune, evolucion, prevision, posiblesFijos, flujoSaldo, interesTAE, titulos, leerHist, catHist, deHist, reglasHist, cuentaDe, traspasos, saldoCuenta, CLAVES, esIng, esCatGasto, catDe, ordenCats, reparto, interpreta, leerBBVA, puntuales, primerMes, alias, isin, codigo, r8, PLATS, plataforma, idSaldo, destino, GASTO, COBRO, NEUTRO, CATS, clave, claveCom, r2, dn, nd, masDias, masMeses, mesMas, diasMes, fecha, numero, huella, esN43, leerN43, filasCSV, leerFilas, comercio, porRegla, clasificar, esBizum, esCompra, ponFechaCompra, preparar, casar, vista, resumen, fijos, proximos, calderilla, candidatos, propuesta, plan, acumulado, proponer, historico, producto, cartera, serieCartera, hojas, invertido, reglasDe, sinCategoria, esGasto, esNeutro};
+  return {objetivo, repartoInv, inversionMes, aportes, reune, evolucion, prevision, posiblesFijos, flujoSaldo, interesTAE, titulos, leerHist, catHist, deHist, reglasHist, cuentaDe, traspasos, saldoCuenta, CLAVES, esIng, esCatGasto, catDe, ordenCats, reparto, interpreta, leerBBVA, puntuales, primerMes, alias, isin, codigo, r8, PLATS, plataforma, idSaldo, destino, GASTO, COBRO, NEUTRO, CATS, clave, claveCom, r2, dn, nd, masDias, masMeses, mesMas, diasMes, fecha, numero, huella, esN43, leerN43, filasCSV, leerFilas, comercio, porRegla, clasificar, esBizum, esCompra, ponFechaCompra, preparar, casar, vista, resumen, fijos, proximos, calderilla, candidatos, propuesta, plan, acumulado, proponer, historico, producto, cartera, serieCartera, hojas, invertido, reglasDe, sinCategoria, esGasto, esNeutro};
 });

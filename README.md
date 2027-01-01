@@ -26,11 +26,15 @@ Se pueden guardar con contraseña. Si se olvida, esa copia no se puede recuperar
 
 ## Plan de inversión
 
-En **Más → Plan del mes** se decide cuánto invertir y cuánto guardar, por separado, y cómo repartirlo entre inversiones y cuentas remuneradas. En Inicio se ve lo que falta este mes.
+En **Más → Planes** se decide cuánto invertir y cuánto guardar, por separado, y cómo repartirlo entre inversiones y cuentas remuneradas. En Inicio se ve lo que falta este mes.
 
-## Transferencias a tus cuentas
+## Objetivos
 
-Si el banco no dice a qué plataforma fue una transferencia, al abrirla en Gastos se elige en **¿A dónde fue?**. La app recuerda el concepto para las siguientes. Si el mismo concepto sirve para sitios distintos, o no lleva, lo pregunta en Inicio.
+En **Más → Planes → Objetivos** se apunta para qué se ahorra y cuánto hace falta. La app dice cuándo se llega. El dinero no se mueve: solo lleva la cuenta.
+
+## Transferencias
+
+En **＋ → Transferencia** se elige desde qué cuenta, hacia cuál y cuánto. Salen en **Gastos → Transferencias** y no cuentan como gasto. Al subir después el Excel del banco, se unen a su movimiento.
 
 ## Bloqueo con huella
 
