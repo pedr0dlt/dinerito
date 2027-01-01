@@ -84,6 +84,9 @@ svg.i{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-l
 .cb{display:flex;align-items:center;gap:7px;color:var(--t,var(--ac));font-weight:600;font-size:15px;text-decoration:none}.cb svg{width:19px;height:19px}.cb>span:last-child:not(:first-of-type){margin-left:auto;color:var(--mut);font-weight:400;font-size:14px}
 a.sec{color:inherit;text-decoration:none}.dato{display:flex;justify-content:space-between;align-items:flex-end;gap:16px}.dato .v{font-size:30px;font-weight:700;letter-spacing:-.025em;line-height:1.05;white-space:nowrap}.dato svg{width:44%;max-width:190px;height:46px;overflow:visible}
 .gn{font-size:clamp(52px,14vw,76px);line-height:1;font-weight:700;letter-spacing:-.04em;white-space:nowrap}.gm{font-size:clamp(42px,11vw,56px);line-height:1;font-weight:700;letter-spacing:-.035em;white-space:nowrap}
+.tapada body>*:not(#cerrojo){visibility:hidden!important}.tapada,.tapada body{overflow:hidden}
+#cerrojo{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border-radius:0;box-shadow:none;background:var(--bg);padding:24px;text-align:center}#cerrojo[open]{display:grid;gap:14px;align-content:center;justify-items:center}#cerrojo p{max-width:34ch}#cerrojo .b{min-width:200px}.cjm{font-size:34px;font-weight:700;letter-spacing:-.02em}
+svg.graf{touch-action:pan-y}
 svg.graf{display:block;width:100%;height:200px;overflow:visible}
 .rep{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--gris);gap:2px}.rep i{display:block;height:100%}
 .pt{display:inline-block;width:12px;height:12px;border-radius:4px;flex:none}.sit>summary{list-style:none;cursor:pointer}.sit>summary::-webkit-details-marker{display:none}.sit .ch::after{transition:transform .2s;display:inline-block}.sit[open] .ch::after{transform:rotate(90deg)}.sit+.sit,.sit+.li,.li+.sit{border-top:1px solid var(--line)}.sit>.li,.sit+.li{border-top:0}.sit .hijos{padding:0 0 8px 26px}.sit .hijos .li{min-height:44px;padding:6px 0}.h2g{font-size:26px;font-weight:700;letter-spacing:-.02em}
@@ -139,6 +142,7 @@ body.fuera :is(#lado,#barra),body.fuera #app::after{display:none}body.fuera #app
 .tr2{height:6px;border-radius:3px;background:var(--gris);overflow:hidden}.tr2 i{display:block;height:100%;background:var(--boton);border-radius:3px;transition:width .25s}
 .ini{display:grid;gap:16px}.ini h1{font-size:clamp(34px,8vw,48px);font-weight:700;line-height:1.05;letter-spacing:-.03em;max-width:14ch;padding:10px 0}.ini .sec{grid-template-columns:auto minmax(0,1fr);gap:12px 14px}.ini .sec .b{grid-column:1/-1}
 </style>
+<dialog id="cerrojo" aria-label="App bloqueada"></dialog>
 <dialog id="dl" aria-label="Detalle"><div id="dlc"></div></dialog>
 <div id="toast" role="status" popover="manual" hidden></div>
 <input type="file" id="fich" multiple hidden aria-label="Fichero del banco">

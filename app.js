@@ -1,6 +1,6 @@
 /* Gastos · pantalla y funcionamiento. Los cálculos están en logica.js (objeto L) y el guardado, en almacen.js. */
 {
-const VER = "270101-dinerico12"; // lo pone hacer.sh
+const VER = "270101-dinerico13"; // lo pone hacer.sh
 const $ = (id) => document.getElementById(id);
 const E = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const F0 = new Intl.NumberFormat("es-ES", {style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: "always"}), F2 = new Intl.NumberFormat("es-ES", {style: "currency", currency: "EUR", minimumFractionDigits: 2, useGrouping: "always"});
@@ -92,7 +92,7 @@ function pintar(remota) {
   $("main").innerHTML = puertaPuesta && !demo ? puerta() : !listo && vacio ? `${tit("Dinerico")}<p class="mut">Abriendo tus datos…</p>` : !demo && nuevo0() ? bienvenida() : vacio && ["resumen", "movimientos", "bizums", "historico", "fijos"].includes(S.v) ? inicio() : ({resumen, movimientos, bizums, historico, inversiones, cuentas: vCuentas, fijos: vFijos, plan: vPlan, ajustes: vAjustes, mas: vMas}[S.v] || resumen)();
   if (S.v === "historico") $("main").querySelector(".una [aria-pressed=true]")?.scrollIntoView({block: "nearest", inline: "center"});
   if (S.v === "historico" && !window.Excel) setTimeout(() => trae().catch(() => {}), 400); // listo de antemano: el iPhone solo deja compartir justo después de tocar
-  if (S.v === "resumen") dibuja(); if (S.v === "inversiones") dibujaInv(); if (foco) [...$("main").querySelectorAll(`[data-a="${foco[0]}"]`)].find((x) => (x.dataset.id || x.dataset.n || "") === foco[1])?.focus({preventScroll: true});
+  if (S.v === "resumen") { dibuja(); dibujaEvo(); } if (S.v === "inversiones") dibujaInv(); if (foco) [...$("main").querySelectorAll(`[data-a="${foco[0]}"]`)].find((x) => (x.dataset.id || x.dataset.n || "") === foco[1])?.focus({preventScroll: true});
 }
 $("main").addEventListener("focusout", () => setTimeout(() => sucio && pintar(true), 50));
 
@@ -153,6 +153,27 @@ function situacion() {
     return `<details class="sit"><summary class="li con"><span>${pt}</span><span><b>${E(x.nom)}</b><small>${[E(x.ps.slice(0, 2).map((p) => p.t).join(", ")) + (x.ps.length > 2 ? ` y ${x.ps.length - 2} más` : ""), pr].filter(Boolean).join(" · ")}</small></span>${der(x.v, x.gana, x.coste, 1)}</summary><div class="hijos">${x.ps.map((p) => `<button class="li" data-a="${p.a}" data-id="${E(p.id)}"><span>${E(p.t)}</span>${der(p.v, p.gana, p.coste)}</button>`).join("")}</div></details>`; }).join("");
   return `<section class="sec">${cb("cartera", "ac", "Lo que tienes hoy", "")}<p class="gn num ${t < 0 ? "mal" : ""}" style="font-size:clamp(42px,12vw,64px)">${ec(t)}</p>${c.hay && Math.abs(c.gana) > 0.004 ? `<p class="fila">${pil(c.gana, `${c.gana > 0 ? "+" : ""}${ec(c.gana)}`)}<span class="mut">ganado en inversiones</span></p>` : ""}${barraR(or.map((x) => ({v: x.v || 0, c: x.c})))}<div>${fl}</div>${sin.length ? `<p class="mut peq">${sin.length === 1 ? `Toca ${E(sin[0].nom)} para poner su saldo.` : "Toca las que no tienen saldo para ponerlo."}</p>` : ""}</section>`;
 }
+// ---------- evolución y previsión: una sola gráfica, lo que tuviste y lo que tendrás ----------
+let EV = null; const RE = [["6m", "6 M", 183], ["1a", "1 A", 365], ["todo", "Todo", 0]];
+function evo() {
+  if (EV?.v === V && EV.h === hoy()) return EV; const l = L.evolucion(inv, V, VT, cuentas(), hoy()), p = l.length ? L.prevision(V, aj, hoy(), 3, l.at(-1).v) : null;
+  return EV = {v: V, h: hoy(), l, p, fut: p?.l || []};
+}
+function secEvo() {
+  const {l, p, fut} = evo(); if (l.length < 2) return ""; const u = l.at(-1), fin = fut.at(-1), dif = fin ? L.r2(fin.v - u.v) : 0, mes = (f) => loc(f, {day: "numeric", month: "long"}), larga = L.dn(u.f) - L.dn(l[0].f);
+  const fm = new Map(); for (const x of [...l, ...fut.slice(1)]) fm.set(x.f.slice(0, 7), {...x, pre: x.f > u.f}); const ks = [...fm.keys()].sort(), filas = ks.map((k, i) => ({k, ...fm.get(k), d: i ? L.r2(fm.get(k).v - fm.get(ks[i - 1]).v) : null})).slice(-16).reverse();
+  return `<section class="sec">${cb("historico", "ac", "Evolución y previsión", "")}${fin ? `<p class="h2g num">Unos ${eu(fin.v)}</p><p class="mut">el ${mes(fin.f)}, si sigues como hasta ahora: <b class="num ${dif < 0 ? "mal" : "bien"}">${dif > 0 ? "+" : ""}${eu(dif)}</b> respecto a hoy.</p>` : `<p class="mut">${p?.sin ? `Pon tu nómina en <a href="#plan" style="color:var(--ac)">Plan del mes</a> y verás también la previsión.` : "La previsión aparecerá cuando haya un mes completo."}</p>`}
+  <svg id="grafe" class="graf" role="img" aria-label="Tu dinero en total: ${E(ec(l[0].v))} el ${dia(l[0].f)}, ${E(ec(u.v))} hoy${fin ? ` y unos ${E(eu(fin.v))} previstos el ${dia(fin.f)}` : ""}"></svg>${fin ? `<p class="fila peq mut" style="gap:14px"><span><svg width="22" height="8" aria-hidden="true"><path d="M1 4H21" stroke="var(--ac)" stroke-width="3" stroke-linecap="round"/></svg> Lo que tuviste</span><span><svg width="22" height="8" aria-hidden="true"><path d="M2 4H21" stroke="var(--ac)" stroke-width="3" stroke-dasharray="1 6" stroke-linecap="round"/></svg> Previsión</span></p>` : ""}
+  ${larga > 183 ? `<div class="seg">${RE.filter(([v, , n]) => !n || larga > n).map(([v, t]) => `<button data-a="rangoe" data-id="${v}" aria-pressed="${rangoE(larga) === v}">${t}</button>`).join("")}</div>` : ""}
+  <details><summary style="cursor:pointer;color:var(--ac)">Ver mes a mes</summary><div class="lis" style="margin-top:8px">${filas.map((x) => `<div class="li"><span>${Mes(x.k)}${x.pre ? ` <span class="mut peq">previsto</span>` : ""}</span><span class="num"><b>${x.pre ? eu(x.v) : ec(x.v)}</b>${x.d == null ? "" : `<small class="${x.d < 0 ? "mal" : "bien"}">${x.d > 0 ? "+" : ""}${eu(x.d)}</small>`}</span></div>`).join("")}</div></details>
+  ${fin ? `<details><summary style="cursor:pointer;color:var(--ac)">Cómo se calcula</summary><div class="lis" style="margin-top:8px">${[["Nómina", p.nom], ["Pagos fijos, de media", -p.fijo], ["Resto de gastos, lo normal", -p.otro]].map(([t, v]) => `<div class="li"><span>${t}</span><span class="num">${v > 0 ? "+" : ""}${eu(v)} al mes</span></div>`).join("")}</div><p class="mut peq" style="margin-top:8px">Cada pago fijo se resta entero el día que toca. No cuenta ingresos extra, intereses ni lo que suban o bajen tus inversiones.</p></details>` : ""}</section>`;
+}
+const rangoE = (larga) => { const r = RE.find(([v]) => v === (S.re || "1a")); return r[2] && larga > r[2] ? r[0] : "todo"; };
+function dibujaEvo() {
+  const s = $("grafe"); if (!s) return; const {l, fut} = evo(), r = RE.find(([v]) => v === rangoE(L.dn(l.at(-1).f) - L.dn(l[0].f))), ds = r[2] ? L.masDias(hoy(), -r[2]) : "", a = l.filter((z) => z.f >= ds), b = fut, tt = [...a, ...b.slice(1)];
+  const W = s.clientWidth || 600, H = 200, mx = Math.max(...tt.map((z) => z.v)), mn = Math.min(...tt.map((z) => z.v)), lo = mn - (mx - mn) * 0.15, a0 = L.dn(tt[0].f), a1 = L.dn(tt.at(-1).f), x = (f) => ((L.dn(f) - a0) / ((a1 - a0) || 1)) * (W - 12) + 6, y = (v) => H - 26 - ((v - lo) / ((mx - lo) || 1)) * (H - 66), cam = (q) => q.map((z, i) => `${i ? "L" : "M"}${x(z.f).toFixed(1)} ${y(z.v).toFixed(1)}`).join(""), u = a.at(-1), f = b.at(-1), fm = (z) => loc(z, {day: "numeric", month: "short", ...(a1 - a0 > 300 ? {year: "2-digit"} : {})}).replace(/\./g, ""), X = x(u.f);
+  s.setAttribute("viewBox", `0 0 ${W} ${H}`); s.innerHTML = `<defs><linearGradient id="ge" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--ac)" stop-opacity=".26"/><stop offset="1" stop-color="var(--ac)" stop-opacity="0"/></linearGradient></defs><path d="${cam(a)}L${X} ${H - 26}L${x(a[0].f)} ${H - 26}Z" fill="url(#ge)"/>${f ? `<path d="M${X} 24V${H - 26}" stroke="var(--line)" stroke-width="1"/><path d="${cam(b)}" fill="none" stroke="var(--ac)" stroke-width="3" stroke-dasharray="1 6" stroke-linecap="round"/><circle cx="${x(f.f)}" cy="${y(f.v)}" r="4.5" fill="var(--panel)" stroke="var(--ac)" stroke-width="2.5"/>` : ""}<path d="${cam(a)}" fill="none" stroke="var(--ac)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X}" cy="${y(u.v)}" r="5" fill="var(--ac)" stroke="var(--panel)" stroke-width="2.5"/>` + etq(x(a[0].f) < X - 90 ? 0 : -999, H - 6, fm(a[0].f), "var(--mut)", "start", 400) + etq(f ? X : W, H - 6, "Hoy", "var(--mut)", f ? "middle" : "end", 400) + (f && x(f.f) - X > 70 ? etq(W, H - 6, fm(f.f), "var(--mut)", "end", 400) : "") + '<g class="toca"></g>'; s._d = {d: tt.map((z) => ({f: z.f, valor: z.v, pre: z.f > u.f})), x, y, W, H, fm};
+}
 function resumen() {
   const p = L.plan(V, S.k, aj, hoy()), m = mesL(S.k), previo = S.k < ini(), cerrado = !p.actual && !p.futuro, c = cart();
   const {grupos, solos} = bzPropuestas(), nb = grupos.reduce((a, g) => a + g.bs.length, 0), du = L.sinCategoria(V).length;
@@ -170,7 +191,7 @@ function resumen() {
   const du2 = du ? `<section class="sec">${cb("orden", "naranja", "Comercios nuevos", du)}<p>${du === 1 ? "Hay uno que no reconozco" : `Hay ${du} que no reconozco`}. Di qué ${du === 1 ? "es" : "son"} una vez y la app lo recordará.</p><button class="b" data-a="ordenar">${du === 1 ? "Ponerle categoría" : "Ordenarlos"}</button></section>` : "";
   const iv = c.hay ? `<a class="sec" href="#inversiones">${cb("inversiones", c.gana < 0 ? "rojo" : "verde", "Inversiones", "", "inversiones").replace("<a ", "<div ").replace("</a>", "</div>")}<div class="dato"><div><p class="v num">${eu(c.valor)}</p><p style="margin-top:8px">${pil(c.gana, `${c.gana > 0 ? "+" : ""}${eu(c.gana)}${c.pct == null ? "" : ` · ${pc(c.pct)}`}`)}</p></div>${spark(L.serieCartera(inv, VT, hoy(), L.masDias(hoy(), -180)).map((x) => x.valor), c.gana < 0 ? "var(--rojo)" : "var(--verde)")}</div></a>` : "";
   const cs = cats(p, S.tc ? 99 : 6), lle = `<section class="sec">${cb("fijos", "ac", cerrado ? "Lo más caro del mes" : "Por llegar", !cerrado && p.tp ? ec(p.tp) : "", cerrado ? "" : "fijos")}<div class="lis">${cerrado ? p.ms.filter((x) => L.esGasto(x) && x.imp < 0).sort((a, b) => a.neto - b.neto).slice(0, 6).map(fila).join("") : p.pend.length ? p.pend.slice(0, 7).map((x) => `<div class="li"><span><b>${E(x.com)}</b><small>${x.tarde ? "Ya debería haber llegado" : dia(x.f)}</small></span><span class="num">${ec(x.imp)}</span></div>`).join("") : `<p class="mut">${p.fx.some((x) => x.per) ? "No queda ningún pago fijo este mes." : "Con dos o más meses de historial verás aquí los pagos fijos que faltan."}</p>`}</div></section>`;
-  return `${tit("Inicio")}${situacion()}<div class="tit" style="margin-top:8px"><h2 class="h2g">Tu mes</h2>${pasoMes()}</div><div class="tjs">${grande}<div class="col">${cop}${bz}${du2}<section class="sec">${cb("gasto", "rojo", "En qué se va", eu(p.gas), "historico")}<div>${cs}</div></section></div>
+  return `${tit("Inicio")}${situacion()}${secEvo()}<div class="tit" style="margin-top:8px"><h2 class="h2g">Tu mes</h2>${pasoMes()}</div><div class="tjs">${grande}<div class="col">${cop}${bz}${du2}<section class="sec">${cb("gasto", "rojo", "En qué se va", eu(p.gas), "historico")}<div>${cs}</div></section></div>
   <div class="col">${iv}${lle}${ks.length > 1 ? `<section class="sec">${cb("historico", "ac", "Mes a mes", "", "historico")}<p class="peq mut">Lo que <b class="bien">entró</b> y lo que <b class="mal">gastaste</b></p><div class="evo">${ev.map((r) => `<button data-a="ir" data-n="${E(r.k)}" aria-current="${r.k === S.k}" title="Entró ${ec(r.ing)}, gastado ${ec(r.gas)}"><span class="num ${r.aho < 0 ? "mal" : "bien"}">${r.aho > 0 ? "+" : ""}${eu(r.aho)}</span><span class="co"><i style="height:${(r.ing / mx) * 100}%"></i><i class="g" style="height:${(r.gas / mx) * 100}%"></i></span><span>${loc(r.k, {month: "short"}).replace(".", "")}</span></button>`).join("")}</div></section>` : ""}</div></div>`;
 }
 function cats(p, lim) {
@@ -192,7 +213,7 @@ function dibuja() {
     o += `<defs><linearGradient id="gd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".32"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs><path d="${li(a)}L${x(i)} ${y(0)}L${x(0)} ${y(0)}Z" fill="url(#gd)"/><path d="${li(a)}" fill="none" stroke="${c}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${x(i)}" cy="${y(f)}" r="5.5" fill="${c}" stroke="var(--panel)" stroke-width="2.5"/>` + etq(Math.max(0, Math.min(W, x(i))), Y, `${act ? "Hoy" : "Total"} ${eu(f)}`, c, an, 700); }
   s.setAttribute("viewBox", `0 0 ${W} ${H}`); s.innerHTML = o;
 }
-let anchoG = 0; const roG = new ResizeObserver(() => { const w = $("main").clientWidth; if (w !== anchoG) { anchoG = w; dibuja(); dibujaInv(); } }); roG.observe($("main"));
+let anchoG = 0; const roG = new ResizeObserver(() => { const w = $("main").clientWidth; if (w !== anchoG) { anchoG = w; dibuja(); dibujaInv(); dibujaEvo(); } }); roG.observe($("main"));
 
 function fila(m) {
   const info = [nombreCat(m.cat)]; if (m.unidos?.length) info.push(`pagaste ${ec(-m.imp)}, ${m.unidos.length} ${m.unidos.length === 1 ? "Bizum" : "Bizums"}`); if (m.un) info.push(`unido a ${porId.get(m.un)?.com || "un gasto"}`);
@@ -310,6 +331,7 @@ function vAjustes() {
   <section class="sec"><h2>Precios de tus inversiones</h2><p>Con una clave gratuita de <a href="https://twelvedata.com/register" target="_blank" rel="noopener noreferrer" style="color:var(--ac)">Twelve Data</a> se actualizan solos al abrir la app: acciones y ETF de Estados Unidos, y cripto. Las bolsas europeas y los fondos se ponen a mano.</p><label class="campo"><span class="mut peq" style="font-weight:400">Tu clave</span><input id="aj-td" data-c="td" value="${E(marca("td") || "")}" placeholder="Pégala aquí" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off"></label><p class="mut peq" id="td-e">${marca("td") ? E(tPrecios()) : "Se queda en este móvil y no va en las copias."}</p></section>
   <section class="sec"><h2>Copia de seguridad</h2><p>${tCopia()}. Tienes ${todos.length} movimientos y ${nr} comercios aprendidos.</p><div class="fila"><button class="b p" data-a="copia">Guardar copia</button><button class="b" data-a="restaurar">Traer una copia</button><button class="b" data-a="csv">Exportar a CSV</button></div><p class="mut peq">${IOS ? "Elige «Guardar en Archivos» y una carpeta de iCloud Drive, para que siga ahí si pierdes el móvil." : ANDROID ? "Se guarda en Descargas. Súbela a Google Drive, para que siga ahí si pierdes el móvil." : "Guárdala fuera de este móvil, por si lo pierdes."}</p></section>
   <section class="sec"><label class="pre" style="grid-template-columns:minmax(0,1fr) 178px"><span><b>Contar desde</b><br><span class="mut peq">Lo anterior es historial</span></span><input type="month" data-c="desde" id="aj-de" value="${E(ini())}" style="padding-inline:8px"></label></section>
+  <section class="sec"><h2>Bloqueo con huella</h2><p>${marca("huella") ? "Activado. Se pide al abrir la app y al volver después de un minuto fuera." : "Pide tu huella al abrir la app y al volver después de un minuto fuera."}</p><button class="b" data-a="${marca("huella") ? "quitahuella" : "ponhuella"}">${marca("huella") ? "Quitar el bloqueo" : "Activar"}</button><p class="mut peq">La comprueba tu móvil: la app nunca ve tu huella. También vale el PIN del móvil. Ten una copia de seguridad: si el móvil deja de reconocerte, habrá que borrar los datos de la app.</p></section>
   <section class="sec"><h2>Privacidad</h2><p>Tus datos están solo en este móvil: no hay cuenta ni servidor. Del número de cuenta solo se guardan las cuatro últimas cifras.</p><p>Al buscar precios, el servicio de cotizaciones recibe el nombre o código de la inversión. Nunca cuánto tienes.</p><button class="b r" data-a="borrar">${Date.now() - armado < 5000 ? "Pulsa otra vez: se borra todo y no se puede deshacer" : "Borrar todos mis datos"}</button><p class="mut peq">Versión ${VER}</p></section>`;
 }
 const vMas = () => { const n = bzPropuestas().grupos.reduce((a, g) => a + g.bs.length, 0), k = {cuentas: "naranja", historico: "ac", bizums: "boton", fijos: "rojob", plan: "verdeb", ajustes: "mut"}; return `${tit("Más")}<section class="sec" style="padding-block:4px"><div class="lis">${SEC.slice(3).map(([v, t]) => `<a class="li con" href="#${v}"><span class="ic" style="--t:var(--${k[v]})">${ic(v)}</span><b style="font-weight:500">${t}</b><span class="ch">${v === "bizums" && n ? `<span class="gl num">${n}</span>` : ""}</span></a>`).join("")}</div></section><button class="b" data-a="subir">Subir fichero del banco</button><p class="mut peq" style="text-align:center"><span id="estado2"></span>. ${tCopia()}.</p>`; };
@@ -391,13 +413,13 @@ function inversiones() {
 function dibujaInv() {
   const s = $("grafi"); if (!s) return; const n = (RANGO.find((x) => x[0] === S.r) || RANGO[3])[2], d = L.serieCartera(inv, VT, hoy(), n ? L.masDias(hoy(), -n) : ""); if (d.length < 2 || d[0].f === d.at(-1).f) { s.style.display = "none"; if (!n) $("seg-r").hidden = true; return; }
   const W = s.clientWidth || 600, H = 200, tv = d.flatMap((x) => [x.valor, x.puesto]), mx = Math.max(...tv), mn = Math.min(...tv), lo = Math.max(0, mn - (mx - mn) * 0.25), a0 = L.dn(d[0].f), a1 = L.dn(d.at(-1).f), x = (f) => ((L.dn(f) - a0) / (a1 - a0)) * (W - 8) + 4, y = (v) => H - 26 - ((v - lo) / ((mx - lo) || 1)) * (H - 58), u = d.at(-1), c = u.valor >= u.puesto ? "var(--verde)" : "var(--rojo)", li = d.map((z, i) => `${i ? "L" : "M"}${x(z.f).toFixed(1)} ${y(z.valor).toFixed(1)}`).join(""), es = d.map((z, i) => i ? `H${x(z.f).toFixed(1)}V${y(z.puesto).toFixed(1)}` : `M${x(z.f).toFixed(1)} ${y(z.puesto).toFixed(1)}`).join(""), fm = (f) => loc(f, {day: "numeric", month: "short", ...(a1 - a0 > 300 ? {year: "2-digit"} : {})}).replace(/\./g, ""), arr = u.valor >= u.puesto, min = Math.min(...d.filter((z) => x(z.f) > W - 170).flatMap((z) => [z.valor, z.puesto]));
-  s.setAttribute("viewBox", `0 0 ${W} ${H}`); s.innerHTML = `<defs><linearGradient id="gi" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".32"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs><path d="${li}L${x(u.f)} ${H - 26}L${x(d[0].f)} ${H - 26}Z" fill="url(#gi)"/><path d="${es}" fill="none" stroke="var(--mut)" stroke-width="2" stroke-dasharray="1 6" stroke-linecap="round"/><path d="${li}" fill="none" stroke="${c}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${x(u.f)}" cy="${y(u.valor)}" r="5" fill="${c}" stroke="var(--panel)" stroke-width="2.5"/>` + etq(W, arr ? Math.min(H - 32, y(min) + 21) : y(u.puesto) - 11, `Has puesto ${eu(u.puesto)}`, "var(--mut)", "end") + etq(0, H - 6, fm(d[0].f), "var(--mut)", "start", 400) + etq(W, H - 6, "Hoy", "var(--mut)", "end", 400) + '<g id="gi-t"></g>'; s._d = {d, x, y, W, H, fm};
+  s.setAttribute("viewBox", `0 0 ${W} ${H}`); s.innerHTML = `<defs><linearGradient id="gi" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c}" stop-opacity=".32"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs><path d="${li}L${x(u.f)} ${H - 26}L${x(d[0].f)} ${H - 26}Z" fill="url(#gi)"/><path d="${es}" fill="none" stroke="var(--mut)" stroke-width="2" stroke-dasharray="1 6" stroke-linecap="round"/><path d="${li}" fill="none" stroke="${c}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${x(u.f)}" cy="${y(u.valor)}" r="5" fill="${c}" stroke="var(--panel)" stroke-width="2.5"/>` + etq(W, arr ? Math.min(H - 32, y(min) + 21) : y(u.puesto) - 11, `Has puesto ${eu(u.puesto)}`, "var(--mut)", "end") + etq(0, H - 6, fm(d[0].f), "var(--mut)", "start", 400) + etq(W, H - 6, "Hoy", "var(--mut)", "end", 400) + '<g class="toca"></g>'; s._d = {d, x, y, W, H, fm};
 }
 // Al tocar o pasar por la gráfica se ve cuánto había ese día
 function tocaInv(e) {
-  const s = e.target.closest?.("#grafi"), g = $("gi-t"); if (!g) return; if (!s?._d) { if (g.firstChild) g.innerHTML = ""; return; } const {d, x, y, W, H, fm} = s._d, px = (e.clientX - s.getBoundingClientRect().left) * W / s.clientWidth;
+  const s = e.target.closest?.("#grafi,#grafe"); if (!s?._d) { for (const g of document.querySelectorAll("#main .toca")) if (g.firstChild) g.innerHTML = ""; return; } const g = s.querySelector(".toca"); const {d, x, y, W, H, fm} = s._d, px = (e.clientX - s.getBoundingClientRect().left) * W / s.clientWidth;
   const z = d.reduce((a, b) => Math.abs(x(b.f) - px) < Math.abs(x(a.f) - px) ? b : a), X = x(z.f), an = X < W / 3 ? "start" : X > W * 2 / 3 ? "end" : "middle";
-  g.innerHTML = `<path d="M${X} 20V${H - 26}" stroke="var(--mut)" stroke-width="1"/><circle cx="${X}" cy="${y(z.valor)}" r="5" fill="var(--ink)" stroke="var(--panel)" stroke-width="2"/>` + etq(X, 12, `${fm(z.f)}: ${ec(z.valor)}`, "var(--ink)", an);
+  g.innerHTML = `<path d="M${X} 20V${H - 26}" stroke="var(--mut)" stroke-width="1"/><circle cx="${X}" cy="${y(z.valor)}" r="5" fill="var(--ink)" stroke="var(--panel)" stroke-width="2"/>` + etq(X, 12, `${fm(z.f)}: ${z.pre ? `unos ${eu(z.valor)}` : ec(z.valor)}`, "var(--ink)", an);
 }
 for (const t of ["pointermove", "pointerdown"]) $("main").addEventListener(t, tocaInv);
 $("main").addEventListener("pointerleave", tocaInv);
@@ -733,6 +755,7 @@ async function lee(file) {
   throw new Error("No reconozco el formato. Vale el Cuaderno 43, el Excel o un CSV.");
 }
 async function sube(files) {
+  await abierta();
   if (demo) return toast("Sal primero de los datos inventados"); if (!listo) return toast("Espera un momento: aún estoy abriendo tus datos");
   toast("Leyendo…"); const antes = imp && dl.open ? imp : null, ok = [], mal = []; // con la hoja abierta, se suman a los que ya estaban
   for (const f of files) try { for (const x of await lee(f)) ok.push({...x, nombre: f.name}); } catch (e) { mal.push(`${f.name}: ${e.message}`); }
@@ -938,6 +961,8 @@ const ids = (s) => s.split(",").filter(Boolean);
 const noEs = (i, ms) => parche(i, {nb: [...new Set([...ids(porId.get(i)?.nb || ""), ...ids(ms)])].join(",")}); // ese Bizum no es de esos gastos
 const HAZ = {
   mas: menu, nuevo: (b) => { const t = b?.dataset.id; if ($("mas").matches(":popover-open")) $("mas").hidePopover(); if (t === "inv") nuevaInv(b.dataset.n, b.dataset.b); else if (t === "cobro") nuevo({tipo: "cobro", cat: "Cobros por Bizum", pago: "bizum"}); else nuevo(); }, precios, rango: (b) => { S.r = b.dataset.id; pintar(); }, todascats: () => { S.tc = !S.tc; pintar(); }, tema: (b) => { ponModo(b.dataset.id); guarda([{d: "ajustes", p: {tema: b.dataset.id || null}}]); }, buscacod: () => buscaCod(), usacod: (b) => usaCod(+b.dataset.n), editaprod: (b) => formProd(b.dataset.id), prod: (b) => verProd(b.dataset.id),
+  ponhuella: () => ponHuella(), quitahuella: () => quitaHuella(), abrecj: () => abreCerrojo(), cjsalida: () => { quitar = 0; pintaCerrojo("salida"); }, cjvuelve: () => pintaCerrojo(), cjborra: () => borraCerrojo(),
+  rangoe: (b) => { S.re = b.dataset.id; pintar(); },
   edinv: () => { S.ed = !S.ed; pintar(); }, poneint: (b) => { const i = $("sp-s") || $("v-v"); if (!i) return; i.value = b.dataset.n; const r = dl.querySelector('[name=sp-d][value="int"]'); if (r) r.checked = true; i.focus(); toast("Comprueba la cifra y guarda"); },
   quitasaldo: (b) => { const id = b.dataset.id, n = cart().saldos.find((x) => x.id === id)?.nom || "", ps = VT.filter((m) => m.cat === "Inversión" && L.destino(m) === id).map((m) => parche(m.id, m.o === "b" ? {cat: "Traspaso propio", inv: null} : {del: 1})); cierra(); guarda([...ps, ...(taes[id] ? [{d: "inversiones", p: {t: {[id]: null}}}] : [])], `Quitada: cuenta de ${n}`); },
   quitaprod: (b) => { const n = inv[b.dataset.id].nom; cierra(); guarda([ip(b.dataset.id, {del: 1}), ...VT.filter((m) => m.inv === b.dataset.id && (m.org || (m.o === "m" && !m.h))).map((m) => parche(m.id, {del: 1}))], `Quitada: ${n}`); }, quitaval: (b) => { guarda([ip(b.dataset.id, {val: {[b.dataset.n]: null}})], "Valor quitado"); verProd(b.dataset.id); }, noinv: () => { const m = porId.get(form.id); form.tipo = m.imp < 0 ? "gasto" : "cobro"; form.cat = ""; form.inv = ""; form.uds = form.pu = form.cms = form.org = ""; form.com = m.c ? L.comercio(m.c) : ""; pintaForm(); },
@@ -976,11 +1001,47 @@ $("main").addEventListener("change", (e) => {
   const n = t.value.trim() ? L.numero(t.value) : null; if (n !== null && (!isFinite(n) || n < 0)) { toast("Escribe solo la cantidad, por ejemplo 250"); return; }
   const v = n === null ? null : L.r2(n), id = t.dataset.id; setTimeout(() => { const sig = document.activeElement?.id; guarda([{d: "ajustes", p: c === "pres" ? {pres: {[id]: v}} : {[c]: v}}], "Guardado"); if (sig) $(sig)?.focus(); }, 0); // después del cambio de foco, para no perder el campo siguiente
 });
-document.addEventListener("keydown", (e) => { if (e.key === "n" && !e.metaKey && !e.ctrlKey && !dl.open && !e.target.closest?.("input,select,textarea")) { e.preventDefault(); nuevo(); } });
-function ruta() { const h = location.hash.slice(1); if (h === "apuntar") { if (!dl.open) nuevo(); return; } const v = SEC.some(([x]) => x === h) || h === "mas" ? h : "resumen"; if (v !== S.v) { S.v = v; S.ed = false; if (v !== "movimientos") { S.cat = S.cu = ""; S.tras = false; S.q = ""; S.tipo = "todos"; } scrollTo(0, 0); } pintar(); }
+document.addEventListener("keydown", (e) => { if (e.key === "n" && !cerrado && !e.metaKey && !e.ctrlKey && !dl.open && !e.target.closest?.("input,select,textarea")) { e.preventDefault(); nuevo(); } });
+function ruta() { const h = location.hash.slice(1); if (h === "apuntar") { abierta().then(() => { if (!dl.open) nuevo(); }); return; } const v = SEC.some(([x]) => x === h) || h === "mas" ? h : "resumen"; if (v !== S.v) { S.v = v; S.ed = false; if (v !== "movimientos") { S.cat = S.cu = ""; S.tras = false; S.q = ""; S.tipo = "todos"; } scrollTo(0, 0); } pintar(); }
 addEventListener("hashchange", ruta);
 
+// ---------- bloqueo con huella ----------
+// La comprueba el propio móvil (WebAuthn): la app solo recibe un sí o un no. Es un cierre de la pantalla, no cifra los datos guardados
+const cj = $("cerrojo"); let cerrado = false, oculta = 0, pidiendo = false, esperan = [], quitar = 0;
+const alea = (n) => crypto.getRandomValues(new Uint8Array(n)), abierta = () => cerrado ? new Promise((ok) => esperan.push(ok)) : Promise.resolve();
+const tapa = (x) => document.documentElement.classList.toggle("tapada", x);
+async function hayHuella() { try { return !!window.PublicKeyCredential && await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(); } catch { return false; } }
+// true si el móvil confirma que eres tú (huella, cara o el PIN del móvil)
+let pet = null; // petición en marcha: una nueva cancela la anterior, por si se quedó colgada
+async function pideHuella() {
+  pet?.abort(); const yo = pet = new AbortController(); pidiendo = true; try {
+    const c = await navigator.credentials.get({signal: yo.signal, publicKey: {challenge: alea(32), allowCredentials: [{type: "public-key", id: de64(marca("huella")), transports: ["internal"]}], userVerification: "required", timeout: 60000}});
+    return !!c && !!(new Uint8Array(c.response.authenticatorData)[32] & 4);
+  } catch { return false; } finally { if (pet === yo) { pet = null; pidiendo = false; } }
+}
+function pintaCerrojo(x) {
+  cj.innerHTML = x === "salida" ? `<h2>Quitar el bloqueo</h2><p class="mut">Si el móvil ya no te reconoce, la única salida es borrar los datos de la app en este móvil. Después puedes traer tu copia de seguridad.</p><button class="b r" data-a="cjborra">${quitar ? "Pulsa otra vez: se borra todo" : "Borrar los datos y quitar el bloqueo"}</button><button class="b t" data-a="cjvuelve">Volver</button>` : `<span class="cjm">Dinerico</span><p class="mut" role="status">${x === "mal" ? "No se ha podido comprobar. Prueba otra vez." : "Está bloqueada"}</p><button class="b p" data-a="abrecj">Desbloquear</button><button class="b t" data-a="cjsalida">No puedo desbloquear</button>`;
+}
+function bloquea() { cerrado = true; quitar = 0; tapa(true); pintaCerrojo(); if (cj.open) cj.close(); cj.showModal(); }
+function desbloquea() { cerrado = false; oculta = 0; cj.close(); tapa(false); const l = esperan; esperan = []; for (const f of l) f(); }
+async function abreCerrojo(solo) { if (!cerrado || (solo && pidiendo)) return; const si = await pideHuella(); if (!cerrado) return; if (si) desbloquea(); else if (!solo && !pidiendo) pintaCerrojo("mal"); }
+cj.addEventListener("cancel", (e) => e.preventDefault()); new MutationObserver(() => { if (cerrado && !cj.open) cj.showModal(); }).observe(cj, {attributes: true, attributeFilter: ["open"]});
+document.addEventListener("visibilitychange", () => {
+  if (!marca("huella") || pidiendo) return; if (document.hidden) { if (!cerrado) { oculta = Date.now(); tapa(true); } return; }
+  if (cerrado) return abreCerrojo(true); if (!oculta || Date.now() - oculta > 60000 || Date.now() < oculta) { bloquea(); abreCerrojo(true); } else tapa(false);
+});
+async function ponHuella() {
+  if (demo) return toast("Sal primero de los datos inventados"); if (!await hayHuella()) return toast("Este móvil no tiene la huella ni un bloqueo de pantalla activados"); pidiendo = true;
+  try { const c = await navigator.credentials.create({publicKey: {rp: {name: "Dinerico"}, user: {id: alea(16), name: "Dinerico", displayName: "Dinerico"}, challenge: alea(32), pubKeyCredParams: [{type: "public-key", alg: -7}, {type: "public-key", alg: -257}], authenticatorSelection: {authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged"}, attestation: "none", timeout: 60000}}); marca("huella", b64(new Uint8Array(c.rawId))); if (!marca("huella")) throw 0; toast("Bloqueo activado"); }
+  catch { toast("No se ha activado"); } finally { pidiendo = false; } pintar();
+}
+async function quitaHuella() { if (!await pideHuella()) return toast("No se ha podido comprobar que eres tú"); marca("huella", null); toast("Bloqueo quitado"); pintar(); }
+async function borraCerrojo() {
+  if (!quitar || Date.now() - quitar > 5000) { quitar = Date.now(); return pintaCerrojo("salida"); } armado = Date.now(); demo = null; await borra(); if (todos.length) return pintaCerrojo("salida"); marca("huella", null); location.replace("./"); location.reload();
+}
+
 // ---------- arranque ----------
+if (marca("huella")) { bloquea(); if (!document.hidden) abreCerrojo(true); } else tapa(false);
 let quiereSW = false, espSW = null; // versión nueva ya descargada, esperando a que la aceptes
 addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); avisoInst = e; if (puertaPuesta) pintar(); });
 addEventListener("appinstalled", () => { avisoInst = null; if (puertaPuesta) pintar(); });

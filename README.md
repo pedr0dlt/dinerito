@@ -19,6 +19,10 @@ En **Más → Cuentas** están los saldos. Se pueden subir varios ficheros a la 
 ## Copias de seguridad
 Se pueden guardar con contraseña. Si se olvida, esa copia no se puede recuperar.
 
+## Bloqueo con huella
+
+Se activa en **Ajustes**. La huella la comprueba el móvil y la app solo recibe si es correcta. Cierra la pantalla, pero no cifra los datos guardados. Si el móvil deja de reconocerte, hay que borrar los datos de la app y traer una copia.
+
 ## Estructura de un fichero
 `herramientas/estructura.html` se abre en el navegador del ordenador y muestra cómo está organizado un Excel, CSV o JSON sin enseñar su contenido. Necesita `xlsx.js` en la carpeta de al lado. No hace falta para usar la app.
 

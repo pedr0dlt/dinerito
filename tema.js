@@ -1,4 +1,5 @@
 // Modo claro u oscuro. Se aplica antes de pintar
+try { if (localStorage.getItem("gastos-huella")) document.documentElement.classList.add("tapada"); } catch {} // con bloqueo, no se pinta nada hasta comprobar la huella
 (() => {
   const h = document.documentElement, q = matchMedia("(prefers-color-scheme:dark)"); let t = ""; try { t = localStorage.getItem("gastos-tema") || ""; } catch {}
   window.ponModo = (x) => {

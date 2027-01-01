@@ -639,6 +639,27 @@
     const r = tae / 100, g = (x, f) => x * (Math.pow(1 + r, Math.max(0, dn(hoy) - dn(f)) / 365) - 1), s0 = base != null ? base : flujo.reduce((a, z) => z.f <= desde ? a + z.x : a, 0);
     return Math.max(0, r2(g(Math.max(0, s0), desde) + flujo.reduce((a, z) => z.f > desde && z.f <= hoy ? a + g(z.x, z.f) : a, 0)));
   }
+  // Todo lo que tenías cada día: los saldos de las cuentas hacia atrás, restando lo que se movió después, más las inversiones de ese día
+  // cs: [[id, {saldo}]]. Empieza en el primer movimiento del banco de la cuenta principal; antes no se sabe cuánto había
+  function evolucion(ps, v, vt, cs, hoy) {
+    const con = cs.filter(([, c]) => c.saldo && c.saldo.imp != null); if (!con.some(([id]) => id === "principal")) return []; const ini = v.reduce((a, m) => m.o === "b" && !m.tp && cuentaDe(m) === "principal" && (!a || m.f < a) ? m.f : a, ""); if (!ini || ini >= hoy) return [];
+    const n = dn(hoy) - dn(ini), fs = new Set([ini, hoy]); for (let i = 1; i < 110; i++) fs.add(masDias(hoy, -Math.round(n * i / 110))); for (let k = ini.slice(0, 7); k < hoy.slice(0, 7); k = mesMas(k, 1)) fs.add(`${k}-${p2(diasMes(k))}`);
+    const ids = new Set(con.map(([id]) => id)), mv = v.filter((m) => ids.has(cuentaDe(m)) && m.pago !== "efectivo" && !m.org && !m.tp && !m.h).map((m) => [m.f || m.fc, m.imp]).filter(([f]) => f <= hoy).sort((a, b) => b[0].localeCompare(a[0])), vi = vt.filter((m) => m.cat === "Inversión");
+    let s = con.reduce((a, [id, c]) => a + saldoCuenta(v, id, c.saldo, hoy), 0), i = 0; const l = [];
+    for (const f of [...fs].filter((f) => f >= ini).sort().reverse()) { while (i < mv.length && mv[i][0] > f) s -= mv[i++][1]; l.push({f, v: r2(s + cartera(ps, vi, f).valor)}); } return l.reverse();
+  }
+  // Cuánto tendrás si sigues igual: lo de hoy, más la nómina en su día, menos los pagos fijos en el suyo y menos el resto de tu gasto normal repartido por días
+  function prevision(v, aj, hoy, meses, total) {
+    const k0 = hoy.slice(0, 7), med = (l) => { l = [...l].sort((a, b) => a - b); const n = l.length; return !n ? 0 : n % 2 ? l[n >> 1] : (l[n / 2 - 1] + l[n / 2]) / 2; }, todos = [...new Set(v.map((m) => m.k))].filter((k) => k < k0).sort(), ks = (todos.length > 1 ? todos.slice(1) : todos).slice(-6); if (!ks.length) return null;
+    const fx = fijos(v, aj.fijos, hoy).filter((x) => x.per), nf = new Map(fx.map((x) => [x.k, x.man ? x.k.split(" ").filter((w) => w.length > 3) : []])), esF = (m) => { const k = clave(m.com); if (nf.has(k)) return true; for (const ws of nf.values()) if (ws.length && ws.every((w) => k.includes(w))) return true; return false; };
+    const rs = ks.map((k) => { const r = resumen(v, k); return {r, otro: r.gas - r.bizum - r.ms.filter((m) => m.imp < 0 && esGasto(m) && m.cat !== "Efectivo sin detallar" && esF(m)).reduce((a, m) => a - m.neto, 0)}; });
+    const otro = Math.max(0, r2(med(rs.map((x) => x.otro)))), noms = v.filter((m) => m.cat === "Nómina" && m.imp > 0 && m.fc <= hoy).sort((a, b) => a.fc.localeCompare(b.fc)), un = noms.at(-1), viva = un && dn(hoy) - dn(un.fc) <= 62, nom = aj.nomina || (viva ? r2(med(rs.map((x) => x.r.nomina).filter((x) => x > 0)) || un.imp) : 0); if (!nom) return {sin: 1};
+    const km = masMeses(hoy, meses).slice(0, 7), kf = +hoy.slice(8) <= 15 ? mesMas(km, -1) : km, fin = `${kf}-${p2(diasMes(kf))}`, ev = new Map(), pon = (f, x) => ev.set(f, (ev.get(f) || 0) + x), m1 = masDias(hoy, 1), base = viva ? noms.find((m) => m.k === un.k || m.fc.slice(0, 7) === un.fc.slice(0, 7)).fc : `${k0}-01`; // acaba a fin de mes, para no colar una nómina de más
+    for (let n = 1, f; (f = masMeses(base, n)) <= fin; n++) if (f > hoy) pon(f, nom); else if (dn(hoy) - dn(f) <= 7) pon(m1, nom);
+    for (const p of proximos(fx, m1, fin)) pon(p.f, -p.imp);
+    const dia = otro * 12 / 365, l = [{f: hoy, v: total}]; let s = total; for (let f = m1; f <= fin; f = masDias(f, 1)) { s += (ev.get(f) || 0) - dia; l.push({f, v: r2(s)}); }
+    return {l, nom, otro, fijo: r2(fx.reduce((a, x) => a + x.imp * 12 / x.per, 0) / 12)};
+  }
   function serieCartera(ps, v, hoy, desde) {
     const fs = new Set([hoy]); for (const p of Object.values(ps || {})) if (p && !p.del) { if (p.base) fs.add(p.basef); for (const c of ["val", "pre"]) for (const f in p[c] || {}) if (p[c][f] != null) fs.add(f); }
     for (const m of v) if (m.cat === "Inversión") fs.add(m.fc);
@@ -723,5 +744,5 @@
     for (const [k, m] of v) { if (!k || (reglas && reglas[k]) || /(^| )(transferencia|transf|traspaso|cajero|reintegro)( |$)/.test(clave(m.c))) continue; const c = clasificar({c: m.c, imp: m.imp}, null); if (c.duda || c.cat !== m.cat || c.com !== m.com) o[k] = {cat: m.cat, com: m.com}; }
     return o;
   }
-  return {posiblesFijos, flujoSaldo, interesTAE, titulos, leerHist, catHist, deHist, reglasHist, cuentaDe, traspasos, saldoCuenta, CLAVES, esIng, esCatGasto, catDe, ordenCats, reparto, interpreta, leerBBVA, puntuales, primerMes, alias, isin, codigo, r8, PLATS, plataforma, idSaldo, destino, GASTO, COBRO, NEUTRO, CATS, clave, claveCom, r2, dn, nd, masDias, masMeses, mesMas, diasMes, fecha, numero, huella, esN43, leerN43, filasCSV, leerFilas, comercio, porRegla, clasificar, esBizum, esCompra, ponFechaCompra, preparar, casar, vista, resumen, fijos, proximos, calderilla, candidatos, propuesta, plan, acumulado, proponer, historico, producto, cartera, serieCartera, hojas, invertido, reglasDe, sinCategoria, esGasto, esNeutro};
+  return {evolucion, prevision, posiblesFijos, flujoSaldo, interesTAE, titulos, leerHist, catHist, deHist, reglasHist, cuentaDe, traspasos, saldoCuenta, CLAVES, esIng, esCatGasto, catDe, ordenCats, reparto, interpreta, leerBBVA, puntuales, primerMes, alias, isin, codigo, r8, PLATS, plataforma, idSaldo, destino, GASTO, COBRO, NEUTRO, CATS, clave, claveCom, r2, dn, nd, masDias, masMeses, mesMas, diasMes, fecha, numero, huella, esN43, leerN43, filasCSV, leerFilas, comercio, porRegla, clasificar, esBizum, esCompra, ponFechaCompra, preparar, casar, vista, resumen, fijos, proximos, calderilla, candidatos, propuesta, plan, acumulado, proponer, historico, producto, cartera, serieCartera, hojas, invertido, reglasDe, sinCategoria, esGasto, esNeutro};
 });
