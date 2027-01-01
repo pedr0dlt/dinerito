@@ -142,11 +142,25 @@
     const c = {f: b(/^(fecha|date)/), cat: b(/^(categoria|category)/), cta: b(/^(cuenta|account)/), pre: b(/^(cantidad|importe|monto|suma|amount).*(predeterminad|default|principal)/), cu: b(/^(cantidad|importe|monto|suma|amount).*(cuenta|account)/), imp: b(/^(cantidad|importe|monto|suma|amount)$/), dp: b(/^(divisa|moneda).*(predeterminad|default|principal)/, /^default currency/, /^(divisa|moneda|currency)$/), dc: b(/^(divisa|moneda|currency).*(cuenta|account)/), com: b(/^(comentario|comment|nota|descripcion)/), eti: b(/^(etiqueta|tag)/)};
     return c.f >= 0 && c.cat >= 0 && (c.pre >= 0 || c.cu >= 0 || c.imp >= 0) ? c : null;
   };
+  // Hoja de transferencias entre cuentas: Fecha y hora, Saliente, Entrante, Cantidad en divisa saliente, Divisa saliente, Cantidad en divisa entrante, Divisa entrante y Comentario
+  const colsTras = (fila) => {
+    const h = Array.from(fila, clave), b = (r) => h.findIndex((x) => r.test(x)), c = {f: b(/^(fecha|date)/), sal: b(/^(saliente|origen|outgoing|from)/), ent: b(/^(entrante|destino|incoming|to$)/), is: b(/^(cantidad|importe|amount).*(saliente|outgoing)/), ds: b(/^(divisa|moneda|currency).*(saliente|outgoing)/), ie: b(/^(cantidad|importe|amount).*(entrante|incoming)/), de: b(/^(divisa|moneda|currency).*(entrante|incoming)/), im: b(/^(cantidad|importe|amount)$/), com: b(/^(comentario|comment|nota)/)};
+    return c.f >= 0 && c.sal >= 0 && c.ent >= 0 && (c.is >= 0 || c.ie >= 0 || c.im >= 0) ? c : null;
+  };
   // Cómo es un dato sin enseñarlo: las letras pasan a «a» y las cifras a «9»
   const forma = (v) => v == null || v === "" ? "vacío" : typeof v === "number" ? "un número" : String(v).slice(0, 30).replace(/\d/g, "9").replace(/\p{L}/gu, "a");
   function leerHist(hojas) {
-    const hist = [], otras = []; let malas = 0, mf = null, mi = null;
+    const hist = [], tras = [], otras = []; let malas = 0, mf = null, mi = null;
     for (const {n, filas} of hojas) {
+      let q = null; const j = filas.slice(0, 200).findIndex((f) => (q = colsTras(f)));
+      if (j >= 0) {
+        const t = (r, k) => k < 0 ? "" : String(r[k] ?? "").replace(/\s+/g, " ").trim(), eur = (x) => !x || /eur|€/i.test(x);
+        for (const r of filas.slice(j + 1)) {
+          if (!Array.from(r).some((x) => String(x ?? "").trim())) continue; const f = fechaLibre(r[q.f]), v = q.is >= 0 && eur(t(r, q.ds)) ? r[q.is] : q.ie >= 0 && eur(t(r, q.de)) ? r[q.ie] : q.im >= 0 ? r[q.im] : NaN, imp = Math.abs(numero(v));
+          if (!f || !isFinite(imp)) { malas++; if (!f) mf ??= forma(r[q.f]); else mi ??= forma(v); continue; } if (imp) tras.push({f, hora: String(r[q.f]), sal: t(r, q.sal), ent: t(r, q.ent), imp: r2(imp), nota: t(r, q.com).slice(0, 120)});
+        }
+        continue;
+      }
       let c = null; const i = filas.slice(0, 200).findIndex((f) => (c = colsHist(f))); if (i < 0) { if (filas.length > 1) otras.push(n); continue; }
       const t = (r, j) => j < 0 ? "" : String(r[j] ?? "").replace(/\s+/g, " ").trim(), eur = (x) => !x || /eur|€/i.test(x), l = [];
       for (const r of filas.slice(i + 1)) {
@@ -156,8 +170,8 @@
       const neg = l.filter((x) => x.imp < 0).length, s = /gasto|expense/.test(clave(n)) ? -1 : /ingreso|income/.test(clave(n)) ? 1 : 0;
       for (const x of l) { if (s < 0 && neg <= l.length / 2) x.imp = -x.imp; x.sg = s || (neg ? Math.sign(x.imp) : 0); hist.push(x); }
     }
-    if (!hist.length && malas) return {fallo: `Reconozco las columnas, pero no entiendo ${mf ? `las fechas. Tienen esta forma: ${mf}` : `los importes. Tienen esta forma: ${mi}`}`};
-    return hist.length ? {hist, malas, otras, movs: [], cuadra: null, fin: null} : null;
+    if (!hist.length && !tras.length && malas) return {fallo: `Reconozco las columnas, pero no entiendo ${mf ? `las fechas. Tienen esta forma: ${mf}` : `los importes. Tienen esta forma: ${mi}`}`};
+    return hist.length || tras.length ? {hist, tras, malas, otras, movs: [], cuadra: null, fin: null} : null;
   }
   // Para el mensaje de error: qué títulos tiene cada hoja, sin los textos que lleven cifras
   const titulos = (hojas) => hojas.slice(0, 5).map(({n, filas}, j) => { const f = filas.slice(0, 200).map((r) => Array.from(r, (x) => typeof x === "string" && x.trim() && !/\d/.test(x) ? x.trim().slice(0, 50) : "").filter(Boolean)).sort((a, b) => b.length - a.length)[0] || []; return `Hoja ${j + 1} (${filas.length} ${filas.length === 1 ? "fila" : "filas"}): ${f.slice(0, 14).join(" | ") || "sin títulos"}`; }).join(". ");
@@ -330,20 +344,22 @@
   function cruzaHist(hist, nuevos, banco, existentes, fuera) {
     const n = new Map(), ids = new Set(existentes.map((m) => m.id)), hx = new Set(banco.map((m) => m.hx).filter(Boolean)), l = []; let hrep = 0;
     for (const m of hist) { const k = m.hk, i = (n.get(k) || 0) + 1; n.set(k, i); const id = "h" + huella(k + "|" + i); if (ids.has(id) || hx.has(id)) hrep++; else l.push({...m, id}); }
-    const nv = new Set(nuevos), libres = (b) => !b.del && !b.hx && !b.ap && !fuera.has(b.id) && b.cat !== "Traspaso propio", por = new Map(), pos = [], c = (x) => cuentaDe(x) + Math.round(x.imp * 100);
+    const nv = new Set(nuevos), libres = (b) => !b.del && !b.hx && !b.ap && !fuera.has(b.id) && !b.tr && !b.rc, por = new Map(), pos = [], c = (x) => cuentaDe(x) + Math.round(x.imp * 100);
     for (const b of [...nuevos, ...banco]) if (libres(b)) { const k = c(b); if (!por.has(k)) por.set(k, []); por.get(k).push(b); }
     const viejos = existentes.filter((m) => m.h && !m.abs && !m.del);
-    for (const m of [...l, ...viejos]) if (m.pago !== "efectivo") for (const b of por.get(c(m)) || []) {
-      if (m.fc && !nv.has(b)) continue; const d = dn(b.f) - dn(m.fc || m.f); if (d < -2 || d > 6) continue;
-      const t = clave(b.c), dice = clave(`${m.com} ${m.nota || ""}`).split(" ").some((w) => w.length > 3 && t.includes(w)); pos.push({m, b, p: Math.abs(d) + (d < 0 ? 0.5 : 0) - (dice ? 2 : 0)});
+    for (const m of [...l, ...viejos]) if (m.pago !== "efectivo" && !m.org) for (const b of por.get(c(m)) || []) {
+      if (m.fc && !nv.has(b)) continue; const pt = aPlat(m); if (pt ? b.tp || esCompra(b) || b.bz : b.cat === "Traspaso propio") continue; const d = dn(b.f) - dn(m.fc || m.f); if (d < -2 || d > 6) continue;
+      const t = clave(b.c), dice = clave(`${m.com} ${m.nota || ""}`).split(" ").some((w) => w.length > 3 && t.includes(w)); pos.push({m, b, p: Math.abs(d) + (d < 0 ? 0.5 : 0) - (dice ? 2 : 0) - (pt === (b.cat === "Inversión") ? 1 : 0)});
     }
     const ya = new Set(), hp = []; for (const x of pos.sort((a, b) => a.p - b.p)) if (!ya.has(x.m.id) && !ya.has(x.b.id)) { ya.add(x.m.id); ya.add(x.b.id); hp.push([x.m, x.b]); }
     const rango = (cu, tp) => { const f = [...nuevos, ...banco].filter((b) => !b.del && cuentaDe(b) === cu && !!b.tp === tp).map((b) => b.f).sort(); return f.length ? [f[0], f.at(-1)] : null; }, rs = {};
     const cubre = (m) => { const cu = cuentaDe(m), [a, t] = rs[cu] ||= [rango(cu, false), rango(cu, true)], en = (r) => m.f >= r[0] && m.f <= r[1]; return !!a && en(a) && (!t || en(t)); };
-    return {hp, hrep, hn: l.filter((m) => !ya.has(m.id)).map((m) => ({...m, dud: m.pago !== "efectivo" && cubre(m) ? 1 : 0}))};
+    return {hp, hrep, hn: l.filter((m) => !ya.has(m.id)).map((m) => ({...m, dud: m.pago !== "efectivo" && !m.org && cubre(m) ? 1 : 0}))};
   }
+  const aPlat = (m) => m.cat === "Inversión" && /^s-/.test(m.inv || ""); // dinero que va o viene de una plataforma
   // Lo que el histórico aporta a un movimiento del banco. Si ya estaba guardado, solo se cambia la categoría cuando no tenía una clara
   function deHist(m, b, nuevo) {
+    if (aPlat(m)) return {hx: m.id, ...(b.inv ? {} : {cat: "Inversión", inv: m.inv, com: m.com, duda: null}), ...((m.notaB || m.nota) && !b.nota ? {nota: m.notaB || m.nota} : {})}; // si ya lo habías asignado a una inversión, se respeta
     const p = {hx: m.id}, flojo = b.duda || ["Otros", "Bizum enviado", "Otros ingresos"].includes(b.cat), d = dn(b.f) - dn(m.fc || m.f);
     if (m.cat !== b.cat && !NEUTRO.includes(b.cat) && (m.cat === "Otros" || m.cat === "Otros ingresos" ? false : b.imp > 0 ? flojo : nuevo || flojo)) p.cat = m.cat;
     if (p.cat || m.cat === "Otros") p.duda = null; if ((m.notaB || m.nota) && !b.nota) p.nota = m.notaB || m.nota; if (nuevo && d > 0) { p.fc = m.fc || m.f; p.est = 0; } return p;
