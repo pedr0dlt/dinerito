@@ -1,0 +1,11 @@
+# Para no publicar por error ficheros del banco ni copias de seguridad
+*.xls
+*.xlsx
+*.csv
+*.ods
+*.n43
+*.q43
+*.json
+*.pdf
+*.zip
+.claude/
