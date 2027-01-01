@@ -461,7 +461,26 @@
         out.push({k, id: k + (i ? "#" + i : ""), com: u.com, cat: u.cat, imp: -u.imp, ant: a ? -a.imp : null, per, uf, px, dev, anual: r2(-u.imp * 12 / per), sube: a && d >= 0.3 && d > -a.imp * 0.02 && (u.cat !== "Luz, agua e internet" || (igual && pv.length > 1)) ? d : 0});
       });
     }
+    // Los que has puesto tú y aún no tienen pagos con ese nombre. Si aparece uno parecido en su fecha, se da por pagado y pasa al siguiente
+    for (const [k, x] of Object.entries(marcas)) if (x && x.man && !x.no && x.per && x.f && !out.some((o) => o.k === k && o.per)) {
+      const ps = k.split(" ").filter((w) => w.length > 3), pago = (f) => v.some((m) => m.imp < 0 && esGasto(m) && Math.abs(dn(m.fc) - dn(f)) <= 10 && (clave(m.com) === k || (ps.length && ps.every((w) => clave(m.com).includes(w))) || (m.cat === x.cat && Math.abs(-m.imp - x.imp) <= Math.max(0.5, x.imp * 0.03))));
+      let n = 0; for (let px = x.f; hoy && n < 600; px = masMeses(x.f, x.per * n)) { if (!pago(px) && dn(hoy) - dn(px) <= 12) break; n++; }
+      const i = out.findIndex((o) => o.k === k); if (i >= 0) out.splice(i, 1); out.push({k, id: k, com: x.com, cat: x.cat || "Otros", imp: x.imp, ant: null, per: x.per, uf: null, px: masMeses(x.f, x.per * n), dev: 0, anual: r2(x.imp * 12 / x.per), sube: 0, man: 1});
+    }
     return out.sort((a, b) => b.anual - a.anual || b.imp - a.imp);
+  }
+  // Pagos que podrían ser fijos aunque no cumplan todo lo que se exige para darlos por hechos: se proponen y decides tú
+  function posiblesFijos(v, marcas, hoy, fx) {
+    const g = new Map(), ya = new Set(fx.map((x) => x.k)), out = []; marcas = marcas || {};
+    for (const m of v) if (m.imp < 0 && esGasto(m) && m.pago !== "efectivo" && !m.bz && !["Efectivo sin detallar", "Bizum enviado"].includes(m.cat)) { const k = clave(m.com); if (!g.has(k)) g.set(k, []); g.get(k).push(m); }
+    for (const [k, ms] of g) {
+      if (!k || ya.has(k) || marcas[k] || ms.length < 2) continue; ms.sort((a, b) => a.fc.localeCompare(b.fc)); const F = ms.map((m) => dn(m.fc)), vs = ms.map((m) => -m.imp), u = ms.at(-1);
+      if (new Set(ms.map((m) => m.k || m.fc.slice(0, 7))).size < ms.length * 0.8 || Math.max(...vs) > Math.min(...vs) * (VARIABLE.includes(u.cat) ? 3 : 1.5)) continue;
+      const gaps = F.slice(1).map((d, i) => d - F[i]).sort((a, b) => a - b), md = gaps[gaps.length >> 1], p = PER.find(([n]) => Math.abs(md - n * 30.44) <= 5 + n * 3); if (!p || dn(hoy) - F.at(-1) > p[0] * 31 + 45) continue;
+      if (gaps.filter((z) => Math.abs(z - Math.max(1, Math.round(z / (p[0] * 30.44))) * p[0] * 30.44) <= 5 + p[0] * 3).length < gaps.length * 0.7) continue;
+      out.push({k, com: u.com, cat: u.cat, imp: -u.imp, per: p[0], n: ms.length, uf: u.fc});
+    }
+    return out.sort((a, b) => b.imp * b.n - a.imp * a.n).slice(0, 12);
   }
   // Cargos fijos que faltan por llegar entre dos fechas
   function proximos(fx, desde, hasta) {
@@ -486,7 +505,7 @@
     const db = dn(b.fc), nota = String(b.c || "").split(" · ").slice(b.bz ? 1 : 0).join(" ") + " " + (b.nota || ""), txt = pal(nota), tx = clave(nota), gente = b.quien ? clave(b.quien).split(" ").filter((w) => w.length > 3) : [], efe = /cash|efectivo|cambio|liras|metalico/.test(tx);
     const cerca = v.filter((x) => x.cat === "Cobros por Bizum" && Math.abs(dn(x.fc) - db) <= 5), iguales = cerca.filter((x) => Math.abs(x.imp - b.imp) < 0.005).length, out = [];
     for (const m of v) {
-      const falta = -m.neto; if (m.imp >= 0 || falta < 0.01) continue; const d = db - dn(m.fc);
+      const falta = -m.neto; if (m.imp >= 0 || falta < 0.01 || (b.nb && String(b.nb).split(",").includes(m.id))) continue; const d = db - dn(m.fc); // nb: gastos que ya dijiste que no son
       // devuelve justo lo que le enviaste, o al revés
       if (m.cat === "Bizum enviado" || m.bz) { if (b.quien && m.quien && clave(m.quien).slice(0, 14) === clave(b.quien).slice(0, 14) && Math.abs(-m.imp - b.imp) < 0.005 && Math.abs(d) <= 15) out.push({m, p: 5}); continue; }
       if (m.cat === "Efectivo sin detallar") { if (efe && falta >= b.imp && d >= -1 && d <= 10) out.push({m, p: 4.5 - d * 0.1}); continue; }
@@ -610,6 +629,16 @@
     const l = Object.entries(s).filter(([, x]) => Math.abs(x) > 0.004).map(([id, x]) => ({id, imp: x, nom: vivo(id) ? ps[id].nom : id ? `Saldo en ${nombres.find((n) => idSaldo(n) === id) || "la plataforma"}` : "Sin asignar", prod: vivo(id) ? 1 : 0})).sort((x, y) => y.imp - x.imp);
     return {l, tot: r2(l.reduce((q, x) => q + x.imp, 0)), c, t, ganaAnio: r2(c.gana - c0.gana)};
   }
+  // Lo que ha entrado y salido del saldo de una plataforma: [{f, x}] por fecha
+  function flujoSaldo(ps, v, id) {
+    const l = []; for (const m of v) if (m.cat === "Inversión") { if (destino(m) === id) l.push({f: m.fc, x: -m.imp}); else if (m.org === "plat" && m.inv && ps[m.inv] && !ps[m.inv].del && ps[m.inv].donde && idSaldo(ps[m.inv].donde) === id) l.push({f: m.fc, x: m.imp}); }
+    return l.sort((a, b) => a.f.localeCompare(b.f));
+  }
+  // Intereses estimados con una TAE desde un día: lo que había entonces más lo que ha entrado después, cada cosa por sus días
+  function interesTAE(flujo, tae, desde, hoy, base) {
+    const r = tae / 100, g = (x, f) => x * (Math.pow(1 + r, Math.max(0, dn(hoy) - dn(f)) / 365) - 1), s0 = base != null ? base : flujo.reduce((a, z) => z.f <= desde ? a + z.x : a, 0);
+    return Math.max(0, r2(g(Math.max(0, s0), desde) + flujo.reduce((a, z) => z.f > desde && z.f <= hoy ? a + g(z.x, z.f) : a, 0)));
+  }
   function serieCartera(ps, v, hoy, desde) {
     const fs = new Set([hoy]); for (const p of Object.values(ps || {})) if (p && !p.del) { if (p.base) fs.add(p.basef); for (const c of ["val", "pre"]) for (const f in p[c] || {}) if (p[c][f] != null) fs.add(f); }
     for (const m of v) if (m.cat === "Inversión") fs.add(m.fc);
@@ -694,5 +723,5 @@
     for (const [k, m] of v) { if (!k || (reglas && reglas[k]) || /(^| )(transferencia|transf|traspaso|cajero|reintegro)( |$)/.test(clave(m.c))) continue; const c = clasificar({c: m.c, imp: m.imp}, null); if (c.duda || c.cat !== m.cat || c.com !== m.com) o[k] = {cat: m.cat, com: m.com}; }
     return o;
   }
-  return {titulos, leerHist, catHist, deHist, reglasHist, cuentaDe, traspasos, saldoCuenta, CLAVES, esIng, esCatGasto, catDe, ordenCats, reparto, interpreta, leerBBVA, puntuales, primerMes, alias, isin, codigo, r8, PLATS, plataforma, idSaldo, destino, GASTO, COBRO, NEUTRO, CATS, clave, claveCom, r2, dn, nd, masDias, masMeses, mesMas, diasMes, fecha, numero, huella, esN43, leerN43, filasCSV, leerFilas, comercio, porRegla, clasificar, esBizum, esCompra, ponFechaCompra, preparar, casar, vista, resumen, fijos, proximos, calderilla, candidatos, propuesta, plan, acumulado, proponer, historico, producto, cartera, serieCartera, hojas, invertido, reglasDe, sinCategoria, esGasto, esNeutro};
+  return {posiblesFijos, flujoSaldo, interesTAE, titulos, leerHist, catHist, deHist, reglasHist, cuentaDe, traspasos, saldoCuenta, CLAVES, esIng, esCatGasto, catDe, ordenCats, reparto, interpreta, leerBBVA, puntuales, primerMes, alias, isin, codigo, r8, PLATS, plataforma, idSaldo, destino, GASTO, COBRO, NEUTRO, CATS, clave, claveCom, r2, dn, nd, masDias, masMeses, mesMas, diasMes, fecha, numero, huella, esN43, leerN43, filasCSV, leerFilas, comercio, porRegla, clasificar, esBizum, esCompra, ponFechaCompra, preparar, casar, vista, resumen, fijos, proximos, calderilla, candidatos, propuesta, plan, acumulado, proponer, historico, producto, cartera, serieCartera, hojas, invertido, reglasDe, sinCategoria, esGasto, esNeutro};
 });
