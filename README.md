@@ -32,6 +32,10 @@ En **Más → Planes** se decide cuánto invertir y cuánto guardar, por separad
 
 En **Más → Planes → Objetivos** se apunta para qué se ahorra y cuánto hace falta. La app dice cuándo se llega. El dinero no se mueve: solo lleva la cuenta.
 
+## De qué cuenta sale
+
+Al apuntar un gasto o un cobro se elige la cuenta: BBVA, Trade Republic o MyInvestor. Cuenta igual como gasto o ingreso, y el saldo que cambia es el de esa cuenta.
+
 ## Transferencias
 
 En **＋ → Transferencia** se elige desde qué cuenta, hacia cuál y cuánto. Salen en **Gastos → Transferencias** y no cuentan como gasto. Al subir después el Excel del banco, se unen a su movimiento.

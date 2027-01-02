@@ -383,10 +383,14 @@
     return out.sort((a, b) => b.s.f.localeCompare(a.s.f));
   }
   // Saldo de hoy: el último que se conoce más lo que se ha movido después. Lo pagado con la tarjeta prepago ya salió de la cuenta al recargarla
-  function saldoCuenta(v, cu, s, hoy) { return !s || s.imp == null ? null : r2(s.imp + v.filter((m) => cuentaDe(m) === cu && m.pago !== "efectivo" && !m.org && !m.tp && !m.h && (m.f || m.fc) > s.f && (m.f || m.fc) <= hoy).reduce((a, m) => a + m.imp, 0)); }
+  // m.pl: gasto o cobro hecho con el saldo de una plataforma («s-…»). Cuenta como gasto o ingreso, pero no pasa por el banco
+  const delBanco = (m) => m.pago !== "efectivo" && !m.pl && !m.org && !m.tp && !m.h;
+  // Lo apuntado a mano después de conocer el saldo y que el banco aún no ha traído también cuenta, aunque sea del mismo día
+  const posterior = (m, s) => (m.f || m.fc) > s.f || (m.o === "m" && !m.f && m.t > (s.t || 0) && dn(s.f) - dn(m.fc) <= 9);
+  function saldoCuenta(v, cu, s, hoy) { return !s || s.imp == null ? null : r2(s.imp + v.filter((m) => cuentaDe(m) === cu && delBanco(m) && posterior(m, s) && (m.f || m.fc) <= hoy).reduce((a, m) => a + m.imp, 0)); }
   // Un apunte a mano y un cargo del banco son lo mismo si coinciden en importe y el banco lo cobra entre 1 día antes y 9 después
   function casar(nuevos, existentes) {
-    const libres = existentes.filter((m) => m.o === "m" && !m.h && !m.abs && !m.del && m.pago !== "efectivo" && !m.org), pares = [];
+    const libres = existentes.filter((m) => m.o === "m" && !m.h && !m.abs && !m.del && m.pago !== "efectivo" && !m.org && !m.pl), pares = [];
     for (const b of [...nuevos].sort((x, y) => x.f.localeCompare(y.f))) {
       let mejor = null, dm = 99;
       for (const m of libres) if (!m._u && Math.abs(m.imp - b.imp) < 0.005) {
@@ -616,8 +620,10 @@
     const nomPrev = aj.nomina || (conNom.length ? r2(conNom.reduce((a, x) => a + x.nomina, 0) / conNom.length) : 0);
     const pend = k < hoy.slice(0, 7) ? [] : proximos(fx, futuro ? k + "-01" : hoy, fin).filter((p) => !r.ms.some((m) => m.o === "m" && clave(m.com) === clave(p.com) && Math.abs(m.imp + p.imp) < 1));
     const tp = r2(pend.reduce((a, p) => a + p.imp, 0)), entra = r2(Math.max(r.nomina, k >= hoy.slice(0, 7) ? nomPrev : 0) + r.bizum + r.otros), inv = r2(-r.ms.filter((m) => m.cat === "Inversión" && !m.org).reduce((a, m) => a + m.imp, 0)), rp = repartoInv(aj, ps), meta0 = aj.meta || 0, invertir = rp.hay ? Math.max(rp.pide, inv) : Math.max(0, inv), guardar = rp.hay ? meta0 : Math.max(0, r2(meta0 - invertir)), meta = r2(invertir + guardar); // si inviertes más de lo previsto, queda menos
-    const dias = actual ? diasMes(k) - +hoy.slice(8) + 1 : diasMes(k), queda = r2(entra - r.gas - tp - meta);
-    return {...r, fx, pend, tp, entra, nomPrev, meta, invertir, guardar, pide: rp.pide, inv, queda, dias, actual, futuro, antes, prevista: r.nomina === 0 && nomPrev > 0};
+    // lo pagado o cobrado con el saldo de una plataforma no toca lo que queda en el banco
+    const pl = r.ms.filter((m) => m.pl && m.cat !== "Nómina" && !esNeutro(m)), gasPl = r2(pl.reduce((a, m) => a - Math.min(0, m.imp), 0)), ingPl = r2(pl.reduce((a, m) => a + (m.imp > 0 && !esGasto(m) ? m.neto : 0), 0));
+    const dias = actual ? diasMes(k) - +hoy.slice(8) + 1 : diasMes(k), queda = r2(entra - r.gas - tp - meta - pl.reduce((a, m) => a + m.imp, 0));
+    return {...r, fx, pend, tp, gasPl, pls: [...new Set(pl.filter((m) => m.imp < 0).map((m) => m.pl))], entra: r2(entra - ingPl), nomPrev, meta, invertir, guardar, pide: rp.pide, inv, queda, dias, actual, futuro, antes, prevista: r.nomina === 0 && nomPrev > 0};
   }
   function acumulado(v, k, hasta) {
     const n = diasMes(k), a = Array(n).fill(0); let s = 0;
@@ -681,6 +687,7 @@
   function cartera(ps, v, t) {
     ps = ps || {}; const vivo = (id) => ps[id] && !ps[id].del, l = Object.keys(ps).filter(vivo).map((id) => producto(ps[id], id, v, t)), sal = {}, ints = {}, sueltas = []; // int: intereses que ha dado el saldo de una plataforma. Cuentan como ganancia, no como dinero puesto
     for (const m of v) if (m.cat === "Inversión" && m.fc <= t) { const id = destino(m); if (id && id.startsWith("s-")) { sal[id] = (sal[id] || 0) - m.imp; if (m.int) ints[id] = (ints[id] || 0) - m.imp; } else if (vivo(id)) { if (m.org === "plat" && ps[id].donde) { const k = idSaldo(ps[id].donde); sal[k] = (sal[k] || 0) + m.imp; } } else if (!m.org) sueltas.push(m); }
+    for (const m of v) if (m.pl && m.cat !== "Inversión" && m.fc <= t) sal[m.pl] = (sal[m.pl] || 0) + m.imp; // gastos y cobros con ese saldo
     const nombres = [...PLATS.map((x) => x[0]), ...Object.values(ps).map((p) => p && p.donde).filter(Boolean)];
     const saldos = Object.entries(sal).map(([id, x]) => ({id, nom: nombres.find((n) => idSaldo(n) === id) || "la plataforma", valor: Math.max(0, r2(x)), int: r2(ints[id] || 0)})).filter((x) => x.valor > 0.004);
     const valor = r2(l.reduce((a, x) => a + x.valor, 0) + saldos.reduce((a, x) => a + x.valor, 0)), gana = r2(l.reduce((a, x) => a + x.gana, 0) + Object.values(ints).reduce((a, x) => a + x, 0)), puesto = r2(valor - gana);
@@ -696,7 +703,7 @@
   }
   // Lo que ha entrado y salido del saldo de una plataforma: [{f, x}] por fecha
   function flujoSaldo(ps, v, id) {
-    const l = []; for (const m of v) if (m.cat === "Inversión") { if (destino(m) === id) l.push({f: m.fc, x: -m.imp}); else if (m.org === "plat" && m.inv && ps[m.inv] && !ps[m.inv].del && ps[m.inv].donde && idSaldo(ps[m.inv].donde) === id) l.push({f: m.fc, x: m.imp}); }
+    const l = []; for (const m of v) if (m.pl && m.cat !== "Inversión") { if (m.pl === id) l.push({f: m.fc, x: m.imp}); } else if (m.cat === "Inversión") { if (destino(m) === id) l.push({f: m.fc, x: -m.imp}); else if (m.org === "plat" && m.inv && ps[m.inv] && !ps[m.inv].del && ps[m.inv].donde && idSaldo(ps[m.inv].donde) === id) l.push({f: m.fc, x: m.imp}); }
     return l.sort((a, b) => a.f.localeCompare(b.f));
   }
   // Intereses estimados con una TAE desde un día: lo que había entonces más lo que ha entrado después, cada cosa por sus días
@@ -709,7 +716,7 @@
   function evolucion(ps, v, vt, cs, hoy) {
     const con = cs.filter(([, c]) => c.saldo && c.saldo.imp != null); if (!con.some(([id]) => id === "principal")) return []; const ini = v.reduce((a, m) => m.o === "b" && !m.tp && cuentaDe(m) === "principal" && (!a || m.f < a) ? m.f : a, ""); if (!ini || ini >= hoy) return [];
     const n = dn(hoy) - dn(ini), fs = new Set([ini, hoy]); for (let i = 1; i < 110; i++) fs.add(masDias(hoy, -Math.round(n * i / 110))); for (let k = ini.slice(0, 7); k < hoy.slice(0, 7); k = mesMas(k, 1)) fs.add(`${k}-${p2(diasMes(k))}`);
-    const ids = new Set(con.map(([id]) => id)), mv = v.filter((m) => ids.has(cuentaDe(m)) && m.pago !== "efectivo" && !m.org && !m.tp && !m.h).map((m) => [m.f || m.fc, m.imp]).filter(([f]) => f <= hoy).sort((a, b) => b[0].localeCompare(a[0])), vi = vt.filter((m) => m.cat === "Inversión");
+    const ids = new Set(con.map(([id]) => id)), mv = v.filter((m) => ids.has(cuentaDe(m)) && delBanco(m)).map((m) => [m.f || m.fc, m.imp]).filter(([f]) => f <= hoy).sort((a, b) => b[0].localeCompare(a[0])), vi = vt.filter((m) => m.cat === "Inversión" || m.pl);
     let s = con.reduce((a, [id, c]) => a + saldoCuenta(v, id, c.saldo, hoy), 0), i = 0; const l = [];
     for (const f of [...fs].filter((f) => f >= ini).sort().reverse()) { while (i < mv.length && mv[i][0] > f) s -= mv[i++][1]; l.push({f, v: r2(s + cartera(ps, vi, f).valor)}); } return l.reverse();
   }
@@ -727,7 +734,7 @@
   }
   function serieCartera(ps, v, hoy, desde) {
     const fs = new Set([hoy]); for (const p of Object.values(ps || {})) if (p && !p.del) { if (p.base) fs.add(p.basef); for (const c of ["val", "pre"]) for (const f in p[c] || {}) if (p[c][f] != null) fs.add(f); }
-    for (const m of v) if (m.cat === "Inversión") fs.add(m.fc);
+    for (const m of v) if (m.cat === "Inversión" || m.pl) fs.add(m.fc);
     let l = [...fs].filter((f) => f && f <= hoy).sort(); if (desde) { const antes = l.filter((f) => f < desde); l = [...(antes.length ? [desde] : []), ...l.filter((f) => f >= desde)]; }
     if (l.length > 150) { const n = l.length / 150; l = l.filter((_, i) => Math.floor(i / n) !== Math.floor((i - 1) / n) || i === l.length - 1); }
     return l.map((f) => { const c = cartera(ps, v, f); return {f, valor: c.valor, puesto: c.puesto}; });
@@ -754,7 +761,7 @@
 
     // Movimientos: la tabla tal cual
     const en = v.filter((m) => m.k.startsWith(a)).sort((x, y) => x.fc.localeCompare(y.fc) || x.id.localeCompare(y.id)), tipo = (m) => m.cat === "Inversión" ? "Inversión" : esNeutro(m) ? "Traspaso" : esGasto(m) ? "Gasto" : "Ingreso", por = new Map(v.map((m) => [m.id, m]));
-    o.push({n: "Movimientos", plano: 1, color: PLATA, an: [116, 106, 80, 210, 160, 90, 90, 80, 74, 210, 196, 420], f: [["Fecha de compra", "Fecha de cargo", "Tipo", "Dónde", "Categoría", "Importe", "Coste real", "Pago", "Puntual", "Unido a", "Nota", "Concepto del banco"], ...en.map((m) => [{f: m.fc}, m.f ? {f: m.f} : "", tipo(m), m.com || nom(m.cat), nom(m.cat), e(m.imp), e(m.neto), m.pago || (m.bz ? "bizum" : m.o === "b" ? "banco" : ""), m.pt ? "sí" : "", (m.uns || []).map((i) => por.get(i)).filter(Boolean).map((g) => `${g.com} (${g.fc})`).join(", "), m.nota || "", m.c || ""])]});
+    o.push({n: "Movimientos", plano: 1, color: PLATA, an: [116, 106, 80, 210, 160, 90, 90, 80, 74, 210, 196, 420], f: [["Fecha de compra", "Fecha de cargo", "Tipo", "Dónde", "Categoría", "Importe", "Coste real", "Pago", "Puntual", "Unido a", "Nota", "Concepto del banco"], ...en.map((m) => [{f: m.fc}, m.f ? {f: m.f} : "", tipo(m), m.com || nom(m.cat), nom(m.cat), e(m.imp), e(m.neto), m.pl ? (PLATS.find(([n]) => idSaldo(n) === m.pl) || ["otra cuenta"])[0] : m.pago === "cuenta" ? "banco" : m.pago || (m.bz ? "bizum" : m.o === "b" ? "banco" : ""), m.pt ? "sí" : "", (m.uns || []).map((i) => por.get(i)).filter(Boolean).map((g) => `${g.com} (${g.fc})`).join(", "), m.nota || "", m.c || ""])]});
 
     // Categorías, de más a menos gasto. Si hay muchas, el gráfico por meses lleva las cinco primeras y el resto juntas, en la última fila
     const cs = {}; for (const m of ms) for (const c in m.cat) cs[c] = r2((cs[c] || 0) + m.cat[c]);
