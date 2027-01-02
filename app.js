@@ -1,6 +1,6 @@
 /* Gastos · pantalla y funcionamiento. Los cálculos están en logica.js (objeto L) y el guardado, en almacen.js. */
 {
-const VER = "270102-dinerico18"; // lo pone hacer.sh
+const VER = "270102-dinerico19"; // lo pone hacer.sh
 const $ = (id) => document.getElementById(id);
 const E = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const F0 = new Intl.NumberFormat("es-ES", {style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: "always"}), F2 = new Intl.NumberFormat("es-ES", {style: "currency", currency: "EUR", minimumFractionDigits: 2, useGrouping: "always"});
@@ -11,7 +11,7 @@ const pc = (n) => (n > 0 ? "+" : "") + n.toLocaleString("es-ES", {maximumFractio
 const mesL = (k) => { const t = loc(k, {month: "long"}); return t; }, Mes = (k) => { const t = mesL(k); return t[0].toUpperCase() + t.slice(1) + " " + k.slice(0, 4); };
 const dia = (f) => loc(f, {day: "numeric", month: "short"}).replace(".", "");
 const diaL = (f) => { const d = L.dn(hoy()) - L.dn(f); return d === 0 ? "Hoy" : d === 1 ? "Ayer" : (([a, ...r]) => a.toUpperCase() + r.join(""))(loc(f, {weekday: "long", day: "numeric", month: "long"})); };
-const nombreCat = (c) => aj.cats?.c?.[c]?.nom || (/^c[gi]-/.test(c) ? "Sin nombre" : c);
+const nombreCat = (c) => aj.cats?.c?.[c]?.nom || (/^c[gi]-/.test(c) ? "Sin nombre" : c === "Transporte" ? "Gasolina" : c); // «Transporte» es el nombre interno: lo reconoce la app sola y se enseña como Gasolina
 const catsDe = (t, base) => L.ordenCats(aj.cats, t, base || (t === "g" ? freq() : L.COBRO));
 
 // ---------- guardado: cada cambio se anota primero en una cola, por si la app se cierra a medias, y de ahí pasa al almacén del móvil ----------
@@ -758,9 +758,24 @@ function cierra() { if (dl.open) dl.close(); }
 dl.addEventListener("submit", (e) => { const f = e.target; if (f.id === "fcu") guardaCuenta(f); if (f.id === "fsp") guardaSaldo(f); if (f.id === "ffi") guardaFijo(f); if (f.id === "frp") guardaRep(f); if (f.id === "ftr") guardaTras(f); if (f.id === "fob") guardaObj(f); if (f.id === "foa") guardaObjAp(f); if (f.id === "fco") copiaClave(); if (f.id === "fcr") abreCopia(); });
 dl.addEventListener("close", () => { if (dl.open) return; /* el aviso llega tarde: ya se ha abierto otra hoja */ cifrada = null; form = CE = OR = null; imp = null; pide++; dlc.innerHTML = ""; if (!tE.hidden) ponToast(); else if (tE.parentNode !== document.body) document.body.append(tE); });
 dl.addEventListener("click", (e) => { if (e.target === dl) cierra(); });
+// Unir un Bizum a cualquier gasto: los que más encajan y, debajo, todos los del mes que se elija
+let EL = null; const unibles = () => V.filter((m) => m.imp < 0 && L.esGasto(m) && -m.neto > 0.01);
+const filaEl = (m, an) => `<button class="li" data-a="unir" data-id="${E(m.id)}" data-b="${E(EL.id)}"><span><b>${E(m.com)}</b><small>${dia(m.fc)}${an ? ` ${m.fc.slice(0, 4)}` : ""} · ${E(nombreCat(m.cat))}</small></span><span class="num">${ec(-m.neto)}</span></button>`;
+function listaEl() {
+  const q = L.clave(EL.q), l = unibles().filter((m) => (!EL.k || m.k === EL.k) && (!q || L.clave(`${m.com} ${m.c || ""} ${nombreCat(m.cat)} ${m.nota || ""} ${ec(-m.imp)} ${-m.imp}`).includes(q)));
+  return `<div class="gru">${l.slice(0, EL.n).map((m) => filaEl(m, !EL.k)).join("") || `<p class="mut" style="padding:14px 0">${q ? "Ningún gasto coincide" : "No hay gastos"} ${EL.k ? `en ${mesL(EL.k)} de ${EL.k.slice(0, 4)}` : ""}.</p>`}</div>${l.length > EL.n ? `<button type="button" class="b" data-a="elmas">Ver más (${l.length - EL.n})</button>` : ""}`;
+}
 function elegir(id) {
-  const bs = ids(id).map((i) => porId.get(i)).filter(Boolean), b = bs[0]; if (!b) return; const c = L.candidatos(V, {...b, nb: null}).slice(0, 14).map((x) => x.m), r = V.filter((m) => m.imp < 0 && L.esGasto(m) && -m.neto > 0.01 && !c.includes(m) && Math.abs(L.dn(b.fc) - L.dn(m.fc)) <= 60).slice(0, 40); form = null;
-  abre(`<div>${cabD("Elegir gasto")}<div class="cu"><p class="mut" style="text-align:center">¿De qué gasto son los ${ec(bs.reduce((a, x) => a + x.imp, 0))} de ${bs.length > 1 ? `${bs.length} Bizums` : `${E(b.com)}, ${dia(b.fc)}`}?</p><div class="gru">${[...c, ...r].map((m) => `<button class="li" data-a="unir" data-id="${E(m.id)}" data-b="${E(id)}"><span><b>${E(m.com)}</b><small>${dia(m.fc)} · ${E(nombreCat(m.cat))}</small></span><span class="num">${ec(-m.neto)}</span></button>`).join("") || `<p style="padding:14px 0">No hay gastos cercanos a esa fecha.</p>`}</div></div></div>`);
+  const bs = ids(id).map((i) => porId.get(i)).filter(Boolean), b = bs[0]; if (!b) return; const ks = [...new Set([b.fc.slice(0, 7), ...unibles().map((m) => m.k)])].sort().reverse(), c = L.candidatos(V, {...b, nb: null}).slice(0, 4).map((x) => x.m); form = null; EL = {id, k: b.fc.slice(0, 7), q: "", n: 60};
+  abre(`<div>${cabD("Elegir gasto")}<div class="cu"><p class="mut" style="text-align:center">¿De qué gasto son los ${ec(bs.reduce((a, x) => a + x.imp, 0))} de ${bs.length > 1 ? `${bs.length} Bizums` : `${E(b.com)}, ${dia(b.fc)}`}?</p>${c.length ? `<p class="et">Los que más encajan</p><div class="gru">${c.map((m) => filaEl(m)).join("")}</div>` : ""}
+  <p class="et">Buscar otro</p><div class="gru">${fr("Mes", `<select id="el-k">${ks.map((k) => `<option value="${E(k)}" ${k === EL.k ? "selected" : ""}>${Mes(k)}</option>`).join("")}<option value="">Todos los meses</option></select>`)}</div><div class="busca">${ic("lupa")}<input type="search" id="el-q" placeholder="Nombre, categoría o importe" aria-label="Buscar gasto"></div><div id="el-l" style="display:grid;gap:12px">${listaEl()}</div></div></div>`);
+}
+dl.addEventListener("input", (e) => { if (!EL || !["el-k", "el-q"].includes(e.target.id)) return; EL[e.target.id === "el-k" ? "k" : "q"] = e.target.value; EL.n = 60; $("el-l").innerHTML = listaEl(); });
+// Transporte y la categoría «Gasolina» creada a mano son la misma: todo queda en Gasolina. Se hace una sola vez
+function juntaGasolina() {
+  const cs = aj.cats?.c || {}, l = Object.keys(cs).filter((c) => c.startsWith("cg-") && cs[c] && !cs[c].del && /^gasolin|^gasoil|^combustible/.test(L.clave(cs[c].nom))); if (demo || aj.cats?.gas || !l.length) return;
+  const T = "Transporte", pr = aj.pres || {}, tope = L.r2([T, ...l].reduce((a, c) => a + (pr[c] || 0), 0)), g = aj.cats.g || [], i = g.findIndex((c) => c === T || l.includes(c)), or = g.filter((c) => c !== T && !l.includes(c)); if (i >= 0) or.splice(g.slice(0, i).filter((c) => c !== T && !l.includes(c)).length, 0, T);
+  guarda([{d: "ajustes", p: {cats: {gas: 1, ...(i >= 0 ? {g: or} : {}), c: {[T]: {nom: null, del: null, a: null}, ...Object.fromEntries(l.map((c) => [c, {del: 1, a: T}]))}}, ...(tope ? {pres: {[T]: tope, ...Object.fromEntries(l.filter((c) => pr[c]).map((c) => [c, null]))}} : {})}}], "Transporte y Gasolina ya son una sola: Gasolina");
 }
 // ---------- categorías: mantener pulsada una para ordenar, renombrar, eliminar o crear ----------
 const otraRegla = (m, cat, inv) => { const r = m?.c && (aj.reglas || {})[L.claveCom(m.c)]; return !!r && (L.catDe(r.cat, aj.cats?.c) !== cat || (r.inv || null) !== (inv || null)); };
@@ -1087,6 +1102,7 @@ const HAZ = {
   obj: (b) => hojaObj(b.dataset.id), objap: (b) => hojaObjAp(b.dataset.id), quitaobj: (b) => { const n = aj.objs[b.dataset.id].nom; cierra(); guarda([{d: "ajustes", p: {objs: {[b.dataset.id]: null}}}], `Quitado: ${n}`); }, quitaap: (b) => { const id = b.dataset.id; guarda([{d: "ajustes", p: {objs: {[id]: {ap: {[b.dataset.n]: null}}}}}], "Quitado"); hojaObj(id); }, objmeta: (b) => { const p = L.plan(V, hoy().slice(0, 7), aj, hoy(), inv); guarda([{d: "ajustes", p: {meta: L.r2(+b.dataset.n + (L.repartoInv(aj, inv).hay ? 0 : p.invertir))}}], "Guardado"); }, entero: () => { form.per = 1; pintaForm(); }, precios, rango: (b) => { S.r = b.dataset.id; pintar(); }, todascats: () => { S.tc = !S.tc; pintar(); }, tema: (b) => { ponModo(b.dataset.id); guarda([{d: "ajustes", p: {tema: b.dataset.id || null}}]); }, buscacod: () => buscaCod(), usacod: (b) => usaCod(+b.dataset.n), editaprod: (b) => formProd(b.dataset.id), prod: (b) => verProd(b.dataset.id),
   ponhuella: () => ponHuella(), quitahuella: () => quitaHuella(), abrecj: () => abreCerrojo(), cjsalida: () => { quitar = 0; pintaCerrojo("salida"); }, cjvuelve: () => pintaCerrojo(), cjborra: () => borraCerrojo(),
   invplan: (b) => invPlan(b.dataset.id), repmas: () => repForm(),
+  elmas: () => { EL.n += 100; $("el-l").innerHTML = listaEl(); },
   rangoe: (b) => { S.re = b.dataset.id; pintar(); },
   edinv: () => { S.ed = !S.ed; pintar(); }, poneint: (b) => { const i = $("sp-s") || $("v-v"); if (!i) return; i.value = b.dataset.n; const r = dl.querySelector('[name=sp-d][value="int"]'); if (r) r.checked = true; i.focus(); toast("Comprueba la cifra y guarda"); },
   quitasaldo: (b) => { const id = b.dataset.id, n = cart().saldos.find((x) => x.id === id)?.nom || "", ps = VT.filter((m) => m.cat === "Inversión" && L.destino(m) === id).map((m) => parche(m.id, m.o === "b" ? {cat: "Traspaso propio", inv: null} : {del: 1})); cierra(); guarda([...ps, ...(taes[id] ? [{d: "inversiones", p: {t: {[id]: null}}}] : []), ...(aj.rep?.[id] ? [{d: "ajustes", p: {rep: {[id]: null}}}] : [])], `Quitada: cuenta de ${n}`); },
@@ -1189,6 +1205,6 @@ if ("serviceWorker" in navigator) {
   if (!HTMLElement.prototype.showPopover || !CSS.supports("selector(:has(a))")) { $("main").innerHTML = `<h1>Dinerico</h1><p>Esta app necesita iOS 17 o posterior, o un Chrome reciente. Actualiza el móvil y vuelve a abrirla.</p>`; return; }
   calcula(); const h = location.hash.slice(1);
   try { await Almacen.abre(); remoto = await Almacen.todo(); col = Almacen; if (!puertaPuesta) navigator.storage?.persist?.().catch(() => {}); } catch { fallo = "sin"; }
-  listo = true; calcula(); if (h && !puertaPuesta) ruta(); else pintar(); vacia(); autoPrecios(); if (!puertaPuesta) compartido().catch(() => toast("No he podido abrir el fichero compartido. Usa «Subir fichero»"));
+  listo = true; calcula(); juntaGasolina(); if (h && !puertaPuesta) ruta(); else pintar(); vacia(); autoPrecios(); if (!puertaPuesta) compartido().catch(() => toast("No he podido abrir el fichero compartido. Usa «Subir fichero»"));
 })();
 }
