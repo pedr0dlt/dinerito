@@ -578,6 +578,16 @@
     }
     return out;
   }
+  // Lo gastado (o lo ingresado) por categoría en un mes, o en todos si k está vacío. Mismas cuentas que el resumen del mes
+  function tarta(v, k, cobros) {
+    const c = {}; let tot = 0;
+    for (const x of k ? [k] : [...new Set(v.map((m) => m.k))]) {
+      const r = resumen(v, x); tot += cobros ? r.ing : r.gas;
+      if (cobros) { for (const m of r.ms) if (!esNeutro(m) && m.imp > 0 && !esGasto(m)) c[m.cat] = (c[m.cat] || 0) + m.neto; } else for (const y in r.cat) c[y] = (c[y] || 0) + r.cat[y];
+    }
+    const l = Object.entries(c).map(([id, x]) => ({id, v: r2(x)})).filter((x) => x.v > 0.004).sort((a, b) => b.v - a.v), suma = l.reduce((a, x) => a + x.v, 0); for (const x of l) x.p = x.v / suma * 100;
+    return {tot: r2(tot), l};
+  }
   // ---------- objetivos de ahorro ----------
   // aj.objs = {id: {nom, obj, cada, fin, ap: {id: {f, imp}}}}: cuánto hace falta, cuánto se aparta al mes, para qué mes y lo que se ha ido poniendo
   function objetivo(o, hoy) {
@@ -787,5 +797,5 @@
     for (const [k, m] of v) { if (!k || (reglas && reglas[k]) || /(^| )(transferencia|transf|traspaso|cajero|reintegro)( |$)/.test(clave(m.c))) continue; const c = clasificar({c: m.c, imp: m.imp}, null); if (c.duda || c.cat !== m.cat || c.com !== m.com) o[k] = {cat: m.cat, com: m.com}; }
     return o;
   }
-  return {objetivo, repartoInv, inversionMes, aportes, reune, evolucion, prevision, posiblesFijos, flujoSaldo, interesTAE, titulos, leerHist, catHist, deHist, reglasHist, cuentaDe, traspasos, saldoCuenta, CLAVES, esIng, esCatGasto, catDe, ordenCats, reparto, interpreta, leerBBVA, puntuales, primerMes, alias, isin, codigo, r8, PLATS, plataforma, idSaldo, destino, GASTO, COBRO, NEUTRO, CATS, clave, claveCom, r2, dn, nd, masDias, masMeses, mesMas, diasMes, fecha, numero, huella, esN43, leerN43, filasCSV, leerFilas, comercio, porRegla, clasificar, esBizum, esCompra, ponFechaCompra, preparar, casar, vista, resumen, fijos, proximos, calderilla, candidatos, propuesta, plan, acumulado, proponer, historico, producto, cartera, serieCartera, hojas, invertido, reglasDe, sinCategoria, esGasto, esNeutro};
+  return {tarta, objetivo, repartoInv, inversionMes, aportes, reune, evolucion, prevision, posiblesFijos, flujoSaldo, interesTAE, titulos, leerHist, catHist, deHist, reglasHist, cuentaDe, traspasos, saldoCuenta, CLAVES, esIng, esCatGasto, catDe, ordenCats, reparto, interpreta, leerBBVA, puntuales, primerMes, alias, isin, codigo, r8, PLATS, plataforma, idSaldo, destino, GASTO, COBRO, NEUTRO, CATS, clave, claveCom, r2, dn, nd, masDias, masMeses, mesMas, diasMes, fecha, numero, huella, esN43, leerN43, filasCSV, leerFilas, comercio, porRegla, clasificar, esBizum, esCompra, ponFechaCompra, preparar, casar, vista, resumen, fijos, proximos, calderilla, candidatos, propuesta, plan, acumulado, proponer, historico, producto, cartera, serieCartera, hojas, invertido, reglasDe, sinCategoria, esGasto, esNeutro};
 });
