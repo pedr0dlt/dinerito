@@ -1,6 +1,6 @@
 /* Gastos · pantalla y funcionamiento. Los cálculos están en logica.js (objeto L) y el guardado, en almacen.js. */
 {
-const VER = "270102-dinerico17"; // lo pone hacer.sh
+const VER = "270102-dinerico18"; // lo pone hacer.sh
 const $ = (id) => document.getElementById(id);
 const E = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const F0 = new Intl.NumberFormat("es-ES", {style: "currency", currency: "EUR", maximumFractionDigits: 0, useGrouping: "always"}), F2 = new Intl.NumberFormat("es-ES", {style: "currency", currency: "EUR", minimumFractionDigits: 2, useGrouping: "always"});
@@ -28,6 +28,7 @@ let D = {}, aj = {}, inv = {}, taes = {}, todos = [], casa = {}, V = [], VT = []
 function calcula() {
   D = docs(); aj = D.ajustes || {}; inv = D.inversiones?.p || {}; taes = D.inversiones?.t || {}; todos = []; casa = {};
   for (const d in D) if (d.startsWith("m-")) for (const [id, m] of Object.entries(D[d]?.movs || {})) if (m && m.fc) { todos.push({...m, id, cat: L.catDe(m.cat, aj.cats?.c)}); casa[id] = d; }
+  L.corrigeCobros(todos);
   aspecto(); CA = BZ = null; VT = L.vista(todos); V = VT.filter((m) => !m.org); /* lo comprado con saldo de la plataforma no pasa por el banco */ porId = new Map(VT.map((m) => [m.id, m]));
   const nm = V.filter((m) => m.cat === "Nómina"); L.puntuales(V, aj.nomina || (nm.length ? nm.reduce((a, m) => a + m.imp, 0) / nm.length : 0), L.fijos(V, aj.fijos, hoy()));
 }
@@ -282,7 +283,7 @@ let anchoG = 0; const roG = new ResizeObserver(() => { const w = $("main").clien
 function fila(m) {
   const ty = esTras(m) && trayecto(m); if (ty) return `<button class="li" data-a="editar" data-id="${E(m.id)}"><span><b>${E(nomSitio(ty[0]))} → ${E(nomSitio(ty[1]))}</b>${sinConf(m) ? ' <span class="eti">sin cargo del banco</span>' : ""}<small>${E(["Transferencia", m.nota].filter(Boolean).join(" · "))}</small></span><span class="num">${ec(Math.abs(m.imp))}</span></button>`;
   const info = [nombreCat(m.cat)]; if (m.unidos?.length) info.push(`pagaste ${ec(-m.imp)}, ${m.unidos.length} ${m.unidos.length === 1 ? "Bizum" : "Bizums"}`); if (m.un) info.push(`unido a ${porId.get(m.un)?.com || "un gasto"}`);
-  if (m.pago === "efectivo") info.push("efectivo"); if (m.est) info.push("fecha estimada"); if (m.pt) info.push("puntual"); if (S.v === "movimientos" && m.pago !== "efectivo" && !m.org && cuentas().length > 1) info.push(nomCu(L.cuentaDe(m))); if (m.nota) info.push(m.nota);
+  if (m.dev) info.push("devolución, resta de tus gastos"); if (m.pago === "efectivo") info.push("efectivo"); if (m.est) info.push("fecha estimada"); if (m.pt) info.push("puntual"); if (S.v === "movimientos" && m.pago !== "efectivo" && !m.org && cuentas().length > 1) info.push(nomCu(L.cuentaDe(m))); if (m.nota) info.push(m.nota);
   const pend = sinConf(m) ? ' <span class="eti">sin cargo del banco</span>' : "", v = m.imp < 0 ? m.neto : m.un ? m.neto : m.imp;
   return `<button class="li" data-a="editar" data-id="${E(m.id)}"><span><b>${E(m.com || nombreCat(m.cat))}</b>${pend}<small>${E(info.join(" · "))}</small></span><span class="num ${v > 0 ? "bien" : ""}">${v > 0 ? "+" : ""}${ec(v)}</span></button>`;
 }
@@ -292,7 +293,7 @@ const entreCu = (m) => (m.tr || m.tp || m.rc || m.h) && m.cat === "Traspaso prop
 function lista() {
   ultB = {}; for (const m of todos) if (m.o === "b" && m.f > (ultB[L.cuentaDe(m)] || "")) ultB[L.cuentaDe(m)] = m.f;
   const q = L.clave(S.q), ver = S.tras || S.cu || S.cat === "Traspaso propio", ms0 = [...V, ...(S.cu ? [] : VT.filter((m) => m.par && m.imp < 0))].sort((a, b) => b.fc.localeCompare(a.fc)).filter((m) => (q || S.todo || m.k === S.k) && (!S.cat || m.cat === S.cat) && (!S.cu || (L.cuentaDe(m) === S.cu && m.pago !== "efectivo")) && (S.tipo === "todos" || (S.tipo === "tras" ? esTras(m) : S.tipo === "gastos" ? m.imp < 0 && !esTras(m) : S.tipo === "cobros" ? m.imp > 0 && !esTras(m) : sinConf(m))) && (!q || L.clave(`${m.com} ${m.c || ""} ${nombreCat(m.cat)} ${m.nota || ""} ${Math.abs(m.imp)}`).includes(q))), ms = ver ? ms0 : ms0.filter((m) => !entreCu(m) || (m.tr && m.o === "m" && !m.h && m.imp < 0)), oc = ms0.length - ms.length;
-  let d = "", o = ""; for (const m of ms.slice(0, S.n)) { if (m.fc !== d) { if (d) o += "</div></div>"; d = m.fc; const s = ms.filter((x) => x.fc === d && L.esGasto(x)).reduce((a, x) => a - x.neto, 0); o += `<div class="dia"><span>${diaL(d)}${q || S.todo ? " de " + d.slice(0, 4) : ""}</span><span class="num">${s ? ec(s) : ""}</span></div><div class="sec"><div class="lis">`; } o += fila(m); } if (d) o += "</div></div>";
+  let d = "", o = ""; for (const m of ms.slice(0, S.n)) { if (m.fc !== d) { if (d) o += "</div></div>"; d = m.fc; const s = ms.filter((x) => x.fc === d && (S.tipo === "cobros" ? !L.esNeutro(x) : L.esGasto(x))).reduce((a, x) => a - x.neto, 0); o += `<div class="dia"><span>${diaL(d)}${q || S.todo ? " de " + d.slice(0, 4) : ""}</span><span class="num">${s < -0.004 ? "+" + ec(-s) : s > 0.004 ? ec(s) : ""}</span></div><div class="sec"><div class="lis">`; } o += fila(m); } if (d) o += "</div></div>";
   return (ms.length ? o : `<p class="mut" style="padding:24px 0;text-align:center">${q ? "Nada coincide con esa búsqueda." : "No hay movimientos aquí."}</p>`) + (ms.length > S.n ? `<button class="b an" style="margin-top:12px" data-a="mas80">Ver más (${ms.length - S.n})</button>` : "") + (oc || S.tras ? `<button class="b t an peq" style="margin-top:8px" data-a="vertras">${S.tras ? "Ocultar los traspasos y recargas" : `${oc} ${oc === 1 ? "traspaso o recarga, oculto" : "traspasos y recargas, ocultos"} · Ver`}</button>` : "");
 }
 // ---------- tarta de Gastos ----------

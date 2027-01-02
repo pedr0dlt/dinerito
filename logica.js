@@ -578,6 +578,18 @@
     }
     return out;
   }
+  // Dinero que entra con una categoría de gasto: solo es una devolución si lo dice, si es un abono de la tarjeta o si antes pagaste ahí al menos eso. Si no, es un ingreso (una beca de «Fundación Universidad…» no es «Estudios»)
+  function corrigeCobros(ms) {
+    const dudosos = ms.filter((m) => m.imp > 0 && !m.del && !m.un && esCatGasto(m.cat)); if (!dudosos.length) return ms;
+    const gas = new Map(), pon = (k, m) => { if (!k) return; if (!gas.has(k)) gas.set(k, []); gas.get(k).push(m); }, ks = (m) => [...new Set([m.c ? claveCom(m.c) : "", clave(m.com)])].filter(Boolean);
+    for (const m of ms) if (m.imp < 0 && !m.del && !m.abs && esCatGasto(m.cat)) for (const k of ks(m)) pon(k, m);
+    for (const m of dudosos) {
+      const t = clave(`${m.c || ""} ${m.com || ""}`), dice = /(^| )(devolucion(es)?|devuelto|reembolsos?|retrocesion|anulacion|anulada?|refund)( |$)/.test(t) && !/(^| )(hacienda|aeat|tributaria|irpf|renta)( |$)/.test(t);
+      const antes = Math.max(0, ...ks(m).map((k) => (gas.get(k) || []).filter((g) => { const d = dn(m.fc) - dn(g.fc); return d >= -3 && d <= 400; }).reduce((a, g) => a - g.imp, 0)));
+      if (dice || (!esBizum(m) && (m.tp || esCompra(m))) || antes >= m.imp - 0.01) m.dev = 1; else m.cat = esBizum(m) ? "Cobros por Bizum" : "Otros ingresos";
+    }
+    return ms;
+  }
   // Lo gastado (o lo ingresado) por categoría en un mes, o en todos si k está vacío. Mismas cuentas que el resumen del mes
   function tarta(v, k, cobros) {
     const c = {}; let tot = 0;
@@ -797,5 +809,5 @@
     for (const [k, m] of v) { if (!k || (reglas && reglas[k]) || /(^| )(transferencia|transf|traspaso|cajero|reintegro)( |$)/.test(clave(m.c))) continue; const c = clasificar({c: m.c, imp: m.imp}, null); if (c.duda || c.cat !== m.cat || c.com !== m.com) o[k] = {cat: m.cat, com: m.com}; }
     return o;
   }
-  return {tarta, objetivo, repartoInv, inversionMes, aportes, reune, evolucion, prevision, posiblesFijos, flujoSaldo, interesTAE, titulos, leerHist, catHist, deHist, reglasHist, cuentaDe, traspasos, saldoCuenta, CLAVES, esIng, esCatGasto, catDe, ordenCats, reparto, interpreta, leerBBVA, puntuales, primerMes, alias, isin, codigo, r8, PLATS, plataforma, idSaldo, destino, GASTO, COBRO, NEUTRO, CATS, clave, claveCom, r2, dn, nd, masDias, masMeses, mesMas, diasMes, fecha, numero, huella, esN43, leerN43, filasCSV, leerFilas, comercio, porRegla, clasificar, esBizum, esCompra, ponFechaCompra, preparar, casar, vista, resumen, fijos, proximos, calderilla, candidatos, propuesta, plan, acumulado, proponer, historico, producto, cartera, serieCartera, hojas, invertido, reglasDe, sinCategoria, esGasto, esNeutro};
+  return {corrigeCobros, tarta, objetivo, repartoInv, inversionMes, aportes, reune, evolucion, prevision, posiblesFijos, flujoSaldo, interesTAE, titulos, leerHist, catHist, deHist, reglasHist, cuentaDe, traspasos, saldoCuenta, CLAVES, esIng, esCatGasto, catDe, ordenCats, reparto, interpreta, leerBBVA, puntuales, primerMes, alias, isin, codigo, r8, PLATS, plataforma, idSaldo, destino, GASTO, COBRO, NEUTRO, CATS, clave, claveCom, r2, dn, nd, masDias, masMeses, mesMas, diasMes, fecha, numero, huella, esN43, leerN43, filasCSV, leerFilas, comercio, porRegla, clasificar, esBizum, esCompra, ponFechaCompra, preparar, casar, vista, resumen, fijos, proximos, calderilla, candidatos, propuesta, plan, acumulado, proponer, historico, producto, cartera, serieCartera, hojas, invertido, reglasDe, sinCategoria, esGasto, esNeutro};
 });
